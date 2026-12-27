@@ -53,6 +53,9 @@ const ownerErrorEl = document.getElementById("owner-error");
 const ownerCountsEl = document.getElementById("owner-counts");
 const ownerNotesListEl = document.getElementById("owner-notes-list");
 
+const isStaticSite = document.body.dataset.askJackMode === "static";
+const jackIconSrc = isStaticSite ? "./jack-icon.png" : "/static/jack-icon.png";
+
 let sessionId = null;
 let maxChars = 800;
 let maxTurns = 12;
@@ -60,6 +63,7 @@ let inFlight = false;
 let historyItems = [];
 let activeHistoryIdx = -1;
 let ownerToken = sessionStorage.getItem("ask_jack_admin_token") || "";
+let staticBundle = null;
 
 /* ---------- Safe Inline Markdown Renderer (no raw ** or unsafe HTML) ---------- */
 
@@ -324,7 +328,7 @@ function showThinkingSpotlight(question) {
   const avatar = document.createElement("div");
   avatar.className = "thinking-avatar";
   const img = document.createElement("img");
-  img.src = "/static/jack-icon.png";
+  img.src = jackIconSrc;
   img.alt = "Jack thinking";
   avatar.appendChild(img);
 
@@ -817,11 +821,65 @@ async function deleteMessage(id) {
   }
 }
 
+function renderStaticBoardNotice() {
+  boardForm.classList.add("hidden");
+  const ownerSection = ownerToggleBtn.closest(".owner-section");
+  if (ownerSection) ownerSection.classList.add("hidden");
+  const listHead = document.querySelector(".board-section-head");
+  if (listHead) listHead.classList.add("hidden");
+
+  const profileUrl = (staticBundle && staticBundle.github_profile_url) || "https://github.com/xqzr2000";
+  const discUrl = (staticBundle && staticBundle.github_discussions_url) || "https://github.com/xqzr2000/ask-jack/issues";
+
+  publicNotesListEl.innerHTML = "";
+  const card = document.createElement("article");
+  card.className = "note-card";
+
+  const title = document.createElement("div");
+  title.className = "note-author";
+  title.style.marginBottom = "8px";
+  title.textContent = "GitHub Pages static preview";
+
+  const p = document.createElement("p");
+  p.className = "note-body";
+  p.style.marginBottom = "14px";
+  p.textContent =
+    "The live moderated Message Board runs on the backend version of Ask Jack (coming on Google Cloud Run). While browsing this static preview, you can reach Russell or leave feedback directly on GitHub:";
+
+  const ctaGroup = document.createElement("div");
+  ctaGroup.className = "repo-cta-group";
+
+  const profileBtn = document.createElement("a");
+  profileBtn.className = "repo-cta-btn";
+  profileBtn.href = profileUrl;
+  profileBtn.target = "_blank";
+  profileBtn.rel = "noopener noreferrer";
+  profileBtn.textContent = "Visit Russell's GitHub \u2197";
+
+  const discBtn = document.createElement("a");
+  discBtn.className = "repo-cta-btn repo-cta-secondary";
+  discBtn.href = discUrl;
+  discBtn.target = "_blank";
+  discBtn.rel = "noopener noreferrer";
+  discBtn.textContent = "Leave a note on GitHub Issues \u2197";
+
+  ctaGroup.appendChild(profileBtn);
+  ctaGroup.appendChild(discBtn);
+  card.appendChild(title);
+  card.appendChild(p);
+  card.appendChild(ctaGroup);
+  publicNotesListEl.appendChild(card);
+}
+
 function openBoardModal({ openOwner = false } = {}) {
   closeComposer();
   boardStatusMsg.textContent = "";
   boardStatusMsg.classList.remove("is-error");
   boardModal.classList.remove("hidden");
+  if (isStaticSite) {
+    renderStaticBoardNotice();
+    return;
+  }
   loadPublicNotes();
   if (openOwner || ownerToken) {
     ownerPanel.classList.remove("hidden");
@@ -833,6 +891,99 @@ function openBoardModal({ openOwner = false } = {}) {
 
 function closeBoardModal() {
   boardModal.classList.add("hidden");
+}
+
+/* ---------- Static Mode Local Card Resolution ---------- */
+
+function resolveStaticPayload(rawMessage) {
+  const norm = rawMessage.trim().toLowerCase().replace(/\s+/g, " ");
+  const bundle = staticBundle || {};
+  const cards = bundle.cards || {};
+
+  if (cards[norm]) {
+    return {
+      session_id: "static",
+      reply: cards[norm].headline || "",
+      card: cards[norm],
+      provider: "static",
+      model: "curated-showcase",
+      reasoning_effort: null,
+      stop_reason: "static_card",
+      tools_used: ["info/ brief"],
+      assets: cards[norm].spotlight_assets || [],
+      turns_used: 0,
+      max_turns: maxTurns,
+      budget_paused: false,
+      cached: true,
+      latency_ms: 1,
+    };
+  }
+
+  const isId =
+    norm.length <= 60 &&
+    /\b(?:who are you|who is this|what are you|your name|introduce yourself)\b/.test(norm);
+  if (isId && bundle.identity_card) {
+    return {
+      session_id: "static",
+      reply: bundle.identity_card.headline || "",
+      card: bundle.identity_card,
+      provider: "static",
+      model: "identity",
+      reasoning_effort: null,
+      stop_reason: "identity_shortcut",
+      tools_used: [],
+      assets: [],
+      turns_used: 0,
+      max_turns: maxTurns,
+      budget_paused: false,
+      cached: true,
+      latency_ms: 1,
+    };
+  }
+
+  const isContact = /\b(?:contact|reach|email|message|note|board|guestbook|github|talk to russell)\b/.test(
+    norm
+  );
+  if (isContact && bundle.contact_card) {
+    return {
+      session_id: "static",
+      reply: bundle.contact_card.headline || "",
+      card: bundle.contact_card,
+      provider: "static",
+      model: "contact-shortcut",
+      reasoning_effort: null,
+      stop_reason: "contact_shortcut",
+      tools_used: [],
+      assets: [],
+      turns_used: 0,
+      max_turns: maxTurns,
+      budget_paused: false,
+      cached: true,
+      latency_ms: 1,
+    };
+  }
+
+  const mentionsPortfolio =
+    /\b(?:mario|dqn|astra|goomba|aws|cs336|llama|tinystories|fineweb|climbmix|hellaswag|sst|lora|modal|h100|core|dpo|sft|project|projects|portfolio|russell)\b/.test(
+      norm
+    );
+  const chosenCard = mentionsPortfolio ? bundle.freeform_card : bundle.off_topic_card;
+  return {
+    session_id: "static",
+    reply: (chosenCard && chosenCard.headline) || "",
+    card: chosenCard || { headline: "Static showcase preview.", bullets: [], metrics: [] },
+    provider: "static",
+    model: mentionsPortfolio ? "static-preview" : "scope-safeguard",
+    reasoning_effort: null,
+    stop_reason: mentionsPortfolio ? "static_preview" : "off_topic",
+    tools_used: [],
+    assets: [],
+    turns_used: 0,
+    max_turns: maxTurns,
+    budget_paused: false,
+    cached: false,
+    latency_ms: 1,
+  };
 }
 
 /* ---------- Submitting a Question ---------- */
@@ -848,6 +999,17 @@ async function submitQuestion(rawMessage) {
 
   // Immediately collapse the floating composer back into Jack's icon on Send
   closeComposer();
+
+  if (isStaticSite) {
+    const payload = resolveStaticPayload(message);
+    historyItems.push({ question: message, payload });
+    activeHistoryIdx = historyItems.length - 1;
+    renderSpotlightItem(historyItems[activeHistoryIdx]);
+    inFlight = false;
+    sendBtn.disabled = false;
+    return;
+  }
+
   jackFab.classList.add("is-thinking");
   showThinkingSpotlight(message);
 
@@ -1017,14 +1179,24 @@ document.addEventListener("keydown", (e) => {
 
 async function init() {
   try {
-    const res = await fetch("/api/projects");
-    const data = await res.json();
-    maxChars = data.max_input_chars || 800;
-    maxTurns = data.max_turns_per_session || 12;
-    inputEl.maxLength = maxChars;
-    providerPill.textContent = `${data.provider} \u00b7 ${data.model}`;
-    turnsPill.textContent = `0 / ${maxTurns}`;
-    renderHome(data.projects || []);
+    if (isStaticSite) {
+      const res = await fetch("./static-data.json");
+      staticBundle = await res.json();
+      providerPill.textContent = "Static preview";
+      turnsPill.classList.add("hidden");
+      inputEl.placeholder =
+        "Static preview: tap any card, or ask who Jack is / how to reach Russell...";
+      renderHome(staticBundle.projects || []);
+    } else {
+      const res = await fetch("/api/projects");
+      const data = await res.json();
+      maxChars = data.max_input_chars || 800;
+      maxTurns = data.max_turns_per_session || 12;
+      inputEl.maxLength = maxChars;
+      providerPill.textContent = `${data.provider} \u00b7 ${data.model}`;
+      turnsPill.textContent = `0 / ${maxTurns}`;
+      renderHome(data.projects || []);
+    }
   } catch (err) {
     providerPill.textContent = "offline";
     setGlobalError(`Could not load project cards: ${err.message}`);
@@ -1035,7 +1207,7 @@ async function init() {
   const prefill = (params.get("q") || "").trim();
   if (prefill) {
     openComposer({ prefill, showHint: true });
-  } else if (params.get("admin") === "1") {
+  } else if (params.get("admin") === "1" && !isStaticSite) {
     openBoardModal({ openOwner: true });
   } else if (params.get("board") === "1") {
     openBoardModal();

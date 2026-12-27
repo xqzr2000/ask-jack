@@ -15,7 +15,7 @@ from ask_jack.portfolio import PortfolioLibrary, ProjectBrief
 from ask_jack.scope import OFF_TOPIC_HEADLINE
 
 GITHUB_PROFILE_URL = "https://github.com/xqzr2000"
-GITHUB_DISCUSSIONS_URL = "https://github.com/xqzr2000/ask-jack/issues"
+GITHUB_DISCUSSIONS_URL = "https://github.com/xqzr2000/ask-jack/issues/new"
 
 
 def _rewrite_asset_url(url: str, *, relative: bool) -> str:
@@ -78,22 +78,22 @@ def build_static_contact_card(library: PortfolioLibrary) -> AnswerCard:
         for q in brief.starter_questions[:1]
     ]
     return AnswerCard(
-        headline="Reach Russell via GitHub while the live Message Board is in preview.",
+        headline="Open a GitHub issue to reach Russell.",
         metrics=[
-            CardMetric(label="Mode", value="GitHub Pages static"),
-            CardMetric(label="Live board", value="Coming on GCP"),
+            CardMetric(label="Where", value="GitHub Issues"),
+            CardMetric(label="Visibility", value="Public"),
         ],
         bullets=[
-            f"Browse Russell's repositories, notebooks, and contact links on his profile: [github.com/xqzr2000]({GITHUB_PROFILE_URL}).",
-            f"Want to leave feedback or a public note right now? Open a note on [ask-jack Issues]({GITHUB_DISCUSSIONS_URL}).",
-            "The built-in moderated Message Board and live AI Q&A run on the full FastAPI / Google Cloud Run version of Ask Jack.",
+            f"**Write to him:** [open an issue on the ask-jack repository]({GITHUB_DISCUSSIONS_URL}) with your question, feedback, or a project you want to discuss.",
+            "**Before you post:** issues are public and need a GitHub account, so leave out anything private.",
+            f"**See more of his work:** repositories and notebooks are at [github.com/xqzr2000]({GITHUB_PROFILE_URL}).",
         ],
         details=(
-            "GitHub Pages serves static HTML, CSS, and curated JSON files with no server database "
-            "or live model API keys. Use the Message Board button below to view the direct GitHub links."
+            "This site is a set of static pages, so it has no inbox and stores nothing you type. "
+            "GitHub notifies Russell when an issue is opened."
         ),
         follow_ups=starters[:3],
-        action={"type": "open_board", "label": "View GitHub contact links"},
+        action={"type": "open_board", "label": "Contact Russell on GitHub"},
     )
 
 
@@ -103,19 +103,18 @@ def build_static_freeform_card(library: PortfolioLibrary) -> AnswerCard:
     for brief in library.projects.values():
         starters.extend(brief.starter_questions[:2])
     return AnswerCard(
-        headline="Static showcase mode: live Ask Jack AI is not connected on GitHub Pages yet.",
+        headline="Jack doesn't have a card for that one yet.",
         metrics=[
-            CardMetric(label="Mode", value="Static preview"),
-            CardMetric(label="Curated cards", value=f"{sum(len(p.starter_questions) for p in library.projects.values())} ready"),
+            CardMetric(label="Showcase cards", value=f"{sum(len(p.starter_questions) for p in library.projects.values())} ready"),
         ],
         bullets=[
-            "Every **floating starter card** and **follow-up chip** opens a complete, verified Spotlight Card with real metrics, plots, and caveats.",
-            "Freeform AI answers require the live backend (Z.ai or Google Gemini on Cloud Run), which is kept off this static `.github.io` preview.",
-            f"Tap a curated question below, or open Russell's full repositories at [github.com/xqzr2000]({GITHUB_PROFILE_URL}).",
+            "Jack answers from **ready-made cards**, each written in advance from the project's own results, figures, and caveats.",
+            f"Pick a question below, or [open a GitHub issue]({GITHUB_DISCUSSIONS_URL}) to ask Russell directly.",
+            f"The full repositories are at [github.com/xqzr2000]({GITHUB_PROFILE_URL}).",
         ],
         details=(
-            "This static build is generated directly from `info/*/brief.md` and verified visuals so "
-            "visitors can browse the showcase instantly at zero token cost."
+            "No AI model runs on this site. Every card is checked against the project notes before "
+            "it is published, so what you read is what the project recorded."
         ),
         follow_ups=starters[:3],
     )
@@ -297,7 +296,7 @@ def build_curated_static_cards(
                     "fixed it. Caveat: 0.2584 is one run inside nanochat's 0.251 to 0.268 spread, so it shows the "
                     "model reached GPT-2 XL's level, not that it beats GPT-2 XL."
                 ),
-                [],
+                ["track3_core.png", "track3_cost.png"],
                 [
                     "Walk me through CS336: how did the 3 tracks scale from 22.7M to 1.38B?",
                     "Why did learning-rate decay matter so much in the 124M FineWeb-Edu run?",

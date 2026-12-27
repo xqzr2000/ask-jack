@@ -827,9 +827,11 @@ function renderStaticBoardNotice() {
   if (ownerSection) ownerSection.classList.add("hidden");
   const listHead = document.querySelector(".board-section-head");
   if (listHead) listHead.classList.add("hidden");
+  const intro = document.getElementById("board-intro");
+  if (intro) intro.textContent = "Reach Russell through GitHub.";
 
   const profileUrl = (staticBundle && staticBundle.github_profile_url) || "https://github.com/xqzr2000";
-  const discUrl = (staticBundle && staticBundle.github_discussions_url) || "https://github.com/xqzr2000/ask-jack/issues";
+  const discUrl = (staticBundle && staticBundle.github_discussions_url) || "https://github.com/xqzr2000/ask-jack/issues/new";
 
   publicNotesListEl.innerHTML = "";
   const card = document.createElement("article");
@@ -838,33 +840,33 @@ function renderStaticBoardNotice() {
   const title = document.createElement("div");
   title.className = "note-author";
   title.style.marginBottom = "8px";
-  title.textContent = "GitHub Pages static preview";
+  title.textContent = "Open a GitHub issue";
 
   const p = document.createElement("p");
   p.className = "note-body";
   p.style.marginBottom = "14px";
   p.textContent =
-    "The live moderated Message Board runs on the backend version of Ask Jack (coming on Google Cloud Run). While browsing this static preview, you can reach Russell or leave feedback directly on GitHub:";
+    "Ask a question, leave feedback, or start a conversation. Issues are public and need a GitHub account, so leave out anything private.";
 
   const ctaGroup = document.createElement("div");
   ctaGroup.className = "repo-cta-group";
 
   const profileBtn = document.createElement("a");
-  profileBtn.className = "repo-cta-btn";
+  profileBtn.className = "repo-cta-btn repo-cta-secondary";
   profileBtn.href = profileUrl;
   profileBtn.target = "_blank";
   profileBtn.rel = "noopener noreferrer";
   profileBtn.textContent = "Visit Russell's GitHub \u2197";
 
   const discBtn = document.createElement("a");
-  discBtn.className = "repo-cta-btn repo-cta-secondary";
+  discBtn.className = "repo-cta-btn";
   discBtn.href = discUrl;
   discBtn.target = "_blank";
   discBtn.rel = "noopener noreferrer";
-  discBtn.textContent = "Leave a note on GitHub Issues \u2197";
+  discBtn.textContent = "Open a GitHub issue \u2197";
 
-  ctaGroup.appendChild(profileBtn);
   ctaGroup.appendChild(discBtn);
+  ctaGroup.appendChild(profileBtn);
   card.appendChild(title);
   card.appendChild(p);
   card.appendChild(ctaGroup);
@@ -921,7 +923,7 @@ function resolveStaticPayload(rawMessage) {
 
   const isId =
     norm.length <= 60 &&
-    /\b(?:who are you|who is this|what are you|your name|introduce yourself)\b/.test(norm);
+    /\b(?:who are you|who is this|who is jack|who's jack|what are you|your name|introduce yourself)\b/.test(norm);
   if (isId && bundle.identity_card) {
     return {
       session_id: "static",

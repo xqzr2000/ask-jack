@@ -19,12 +19,18 @@ starter_questions:
 assets:
   - file: stage2_training_curves.png
     caption: "Track 2 (Llama 124M, 10B FineWeb-Edu tokens on Colab L4): warmup-stable-decay loss curves comparing the 3.0B Stage 1 branch (3.136) against the final 2.0B decay drop (3.157 to 2.994; 2.984 full split)."
-  - file: inference_progress.png
-    caption: "Checkpoint progression across 10B tokens vs. OpenAI GPT-2 124M: validation loss, HellaSwag acc_norm (reaching 31.19% vs. 29.65%), factual probes, and distinct-2."
-  - file: sst5_accuracy.png
-    caption: "SST-5 five-class sentiment accuracy across zero-shot, linear probe, LoRA (0.2% of parameters), and full fine-tuning (52.2% tie with GPT-2 124M)."
+  - file: track3_core.png
+    caption: "Track 3 (1.38B, 6.93B ClimbMix tokens on Modal 8xH100): DCLM CORE 0.2584 next to GPT-2 XL's 0.256525, with nanochat's seven runs of the same recipe (0.251 to 0.268) for scale."
   - file: lr_sweep.png
     caption: "Track 2 learning-rate sweep (210M tokens per candidate): 2e-3 won on validation loss (4.220) and stability while 3e-3 spiked near 130M tokens."
+  - file: inference_progress.png
+    caption: "Checkpoint progression across 10B tokens vs. OpenAI GPT-2 124M: validation loss, HellaSwag acc_norm (reaching 31.19% vs. 29.65%), factual probes, and distinct-2."
+  - file: track3_cost.png
+    caption: "Track 3 cost on Modal: USD 126.64 through pretraining plus USD 29.46 for the chat models, USD 156.10 in total against a USD 300 cap."
+  - file: track3_chat.png
+    caption: "Track 3 chat models on the five ChatCORE tasks: SFT (0.2096 overall, model of record) against DPO (0.2029)."
+  - file: sst5_accuracy.png
+    caption: "SST-5 five-class sentiment accuracy across zero-shot, linear probe, LoRA (0.2% of parameters), and full fine-tuning (52.2% tie with GPT-2 124M)."
   - file: tinystories_curves.png
     caption: "Track 1 (22.7M Transformer on 327.68M TinyStories tokens, Colab T4): validation loss dropping below the 1.45 handout reference to 1.4099."
 ---
@@ -80,6 +86,7 @@ assets:
 - **Post-training (SFT vs. DPO) & Hugging Face release (CC BY-NC 4.0):**
   - `Llama-CS336-Track3-1.4B-SFT`: **ChatCORE 0.2096** (chosen as model of record).
   - `Llama-CS336-Track3-1.4B-DPO`: **ChatCORE 0.2029** (learned preferences, scored slightly lower on ChatCORE, so SFT remained model of record).
+  - Per task, SFT vs. DPO (500 problems each, 164 for HumanEval): ARC-Easy 60.8% vs. 60.6%, ARC-Challenge 47.2% vs. 45.8%, MMLU 34.2% vs. 35.4%, HumanEval 11.0% vs. 11.0%, GSM8K 4.2% vs. 1.4%. Gaps of about 3 points are within noise; GSM8K (21 vs. 7 correct) is the one clear difference.
   - Both run reproducibly on a free Colab T4 via `notebooks/Track3_Chat.ipynb`.
 - **Total cost discipline:** **USD 156.10** total across all Track 3 phases (USD 126.64 through pretraining + USD 29.46 for Phase 6 chat models; **USD 126.10 paid** after Modal's USD 30 monthly credit), finishing well under the **USD 300** hard cap.
 

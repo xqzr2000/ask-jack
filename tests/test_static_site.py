@@ -41,12 +41,23 @@ def test_every_starter_question_has_grounded_static_card():
             assert ungrounded == [], f"Ungrounded claims in static card {q!r}: {ungrounded}"
 
 
+def test_track3_card_shows_track3_visuals():
+    bundle = build_static_bundle_data(PortfolioLibrary(DEFAULT_INFO_DIR))
+    question = "How did the 1.38B Track 3 model reach GPT-2 XL's CORE score for $156?"
+    card = bundle["cards"][normalize_question(question)]
+    assert [a["file"] for a in card["spotlight_assets"]] == ["track3_core.png", "track3_cost.png"]
+
+    # The home page pairs starter question N with asset N for its thumbnail.
+    cs336 = next(p for p in bundle["projects"] if p["slug"] == "cs336")
+    assert cs336["assets"][cs336["starter_questions"].index(question)]["file"] == "track3_core.png"
+
+
 def test_build_static_site_emits_self_contained_bundle(tmp_path: Path):
     out = tmp_path / "_site"
     stats = build_static_site(out)
     assert stats["projects"] == 2
     assert stats["cards"] == 8
-    assert stats["assets"] == 11  # 6 Mario Ops + 5 CS336
+    assert stats["assets"] == 14  # 6 Mario Ops + 8 CS336
 
     html = (out / "index.html").read_text(encoding="utf-8")
     assert 'data-ask-jack-mode="static"' in html

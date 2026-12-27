@@ -53,7 +53,7 @@ def test_cs336_brief_assets_and_project_matching():
     assert cs336 is not None
     assert cs336.title == "Stanford CS336 Llama Adaptation"
     assert cs336.status == "complete"
-    assert len(cs336.assets) == 5
+    assert len(cs336.assets) == 8
     assert len(cs336.starter_questions) == 4
 
     for asset in cs336.assets:

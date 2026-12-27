@@ -1,0 +1,12 @@
+{
+  "name": "ask-jack",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "postCreateCommand": "pip install --no-cache-dir uv && uv sync --all-groups",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": {
+      "label": "Ask Jack UI",
+      "onAutoForward": "openBrowser"
+    }
+  }
+}

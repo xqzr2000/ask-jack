@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ask Jack · Russell's Portfolio Assistant</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="avatar" aria-hidden="true">J</div>
+          <div>
+            <h1>Ask Jack</h1>
+            <p class="subtitle">Russell's AI portfolio assistant</p>
+          </div>
+        </div>
+
+        <div class="status-row">
+          <span id="provider-pill" class="pill">Loading...</span>
+          <span id="turns-pill" class="pill pill-muted">0 / 12 turns</span>
+        </div>
+
+        <section class="sidebar-section">
+          <h2>Showcased projects</h2>
+          <div id="project-list" class="project-list"></div>
+        </section>
+
+        <section class="sidebar-section sidebar-note">
+          <p>
+            Jack only reads curated briefs and verified visuals from this repo's
+            <code>info/</code> folder. No code execution or private data is connected.
+          </p>
+        </section>
+      </aside>
+
+      <main class="chat-panel">
+        <header class="chat-header">
+          <div>
+            <strong>Portfolio Q&amp;A</strong>
+            <span class="header-hint">Grounded in verified project records and limitations</span>
+          </div>
+          <button id="reset-btn" type="button" class="btn-secondary">New chat</button>
+        </header>
+
+        <div id="messages" class="messages" aria-live="polite"></div>
+
+        <form id="chat-form" class="composer">
+          <div id="prefill-banner" class="prefill-banner hidden">
+            Starter question loaded from link. Review or edit, then click <strong>Send</strong>.
+          </div>
+          <div class="composer-row">
+            <textarea
+              id="prompt-input"
+              rows="2"
+              maxlength="800"
+              placeholder="Ask Jack about Mario Ops, experiment results, or engineering trade-offs..."
+            ></textarea>
+            <button id="send-btn" type="submit" class="btn-primary">Send</button>
+          </div>
+          <div class="composer-footer">
+            <span id="char-count">0 / 800</span>
+            <span id="error-banner" class="error-text"></span>
+          </div>
+        </form>
+      </main>
+    </div>
+
+    <script type="module" src="/static/app.js"></script>
+  </body>
+</html>

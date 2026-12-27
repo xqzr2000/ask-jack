@@ -149,16 +149,29 @@ def test_api_routes_assets_prefill_and_budget_kill_switch():
     # 4. Over-length input rejected cleanly
     assert client.post("/api/chat", json={"message": "x" * 121}).status_code == 400
 
-    # 5. Valid Mario question calls get_project_info and attaches verified assets
+    # 5. Valid Mario question calls get_project_info and returns a structured spotlight card
     r_chat = client.post("/api/chat", json={"message": "Tell me about Mario Ops"})
     assert r_chat.status_code == 200
     body = r_chat.json()
     assert "get_project_info" in body["tools_used"]
-    assert len(body["assets"]) == 6
+    assert 1 <= len(body["assets"]) <= 2
+    assert body["card"]["project_slug"] == "mario-ops"
+    assert body["card"]["repo_url"] == "https://github.com/xqzr2000/Mario_Ops"
+    assert len(body["card"]["spotlight_assets"]) == len(body["assets"])
+    assert len(body["card"]["all_assets"]) == 6
+    assert len(body["card"]["metrics"]) <= 3
+    assert len(body["card"]["bullets"]) <= 3
+    assert len(body["card"]["follow_ups"]) >= 1
     sid = body["session_id"]
 
+    # Static Jack mascot icons are served cleanly
+    assert client.get("/static/jack-icon.png").status_code == 200
+    assert client.get("/static/jack-full.png").status_code == 200
+
     # 6. Second turn succeeds, third turn hits max_turns_per_session (2)
-    assert client.post("/api/chat", json={"message": "Who are you?", "session_id": sid}).status_code == 200
+    r_id = client.post("/api/chat", json={"message": "Who are you?", "session_id": sid})
+    assert r_id.status_code == 200
+    assert r_id.json()["card"]["headline"].startswith("Woof, Jack here")
     assert client.post("/api/chat", json={"message": "One more?", "session_id": sid}).status_code == 429
 
     # 7. Hard budget stop at $9.50 drops to zero-token static FAQ mode
@@ -170,3 +183,60 @@ def test_api_routes_assets_prefill_and_budget_kill_switch():
     assert paused_body["stop_reason"] == "budget_cap"
     assert paused_body["provider"] == "static"
     assert "Mario Ops" in paused_body["reply"]
+    assert paused_body["card"]["metrics"][0]["value"] == "Static summary"
+
+
+def test_parse_answer_card_filters_unverified_assets_and_handles_plain_fallback():
+    from ask_jack.cards import parse_answer_card
+
+    lib = PortfolioLibrary(DEFAULT_INFO_DIR)
+    mario = lib.get("mario-ops")
+    assert mario is not None
+    assets = [{"file": a.file, "caption": a.caption, "url": a.url} for a in mario.assets]
+
+    # Structured JSON with one real file and one hallucinated file
+    raw_json = """```json
+    {
+      "project_slug": "mario-ops",
+      "headline": "Model capability beat harness notes.",
+      "metrics": [
+        {"label": "Astra", "value": "5 of 9"},
+        {"label": "Smaller", "value": "0 of 12"},
+        {"label": "DQN", "value": "0.8 ms"},
+        {"label": "Extra ignored", "value": "99"}
+      ],
+      "bullets": ["First point.", "Second point.", "Third point.", "Fourth ignored."],
+      "details": "Small sample caveat.",
+      "asset_files": ["v3_loop.svg", "invented_chart.png"],
+      "follow_ups": ["Cost per game?", "AWS stage?"]
+    }
+    ```"""
+    card = parse_answer_card(
+        raw_json,
+        question="Did the notes help?",
+        available_assets=assets,
+        library=lib,
+    )
+    assert card.headline == "Model capability beat harness notes."
+    assert len(card.metrics) == 3
+    assert len(card.bullets) == 3
+    assert [a["file"] for a in card.spotlight_assets] == ["v3_loop.svg"]
+    assert len(card.all_assets) == 6
+    assert card.repo_url == "https://github.com/xqzr2000/Mario_Ops"
+
+    # Plain Markdown fallback still builds a clean spotlight card with 1 keyword-matched visual
+    plain = (
+        "The Double DQN plays live at 0.8 ms per decision.\n\n"
+        "- Trained ~18 hours on Colab.\n"
+        "- Astra needs ~5 s per call."
+    )
+    fallback_card = parse_answer_card(
+        plain,
+        question="Why can the Double DQN play live?",
+        available_assets=assets,
+        library=lib,
+    )
+    assert "Double DQN" in fallback_card.headline
+    assert len(fallback_card.bullets) == 2
+    assert [a["file"] for a in fallback_card.spotlight_assets] == ["ddqn.png"]
+

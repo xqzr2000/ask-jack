@@ -1,161 +1,570 @@
-const messagesEl = document.getElementById("messages");
-const projectListEl = document.getElementById("project-list");
-const formEl = document.getElementById("chat-form");
-const inputEl = document.getElementById("prompt-input");
-const sendBtn = document.getElementById("send-btn");
-const resetBtn = document.getElementById("reset-btn");
-const charCountEl = document.getElementById("char-count");
-const errorEl = document.getElementById("error-banner");
+const brandHomeBtn = document.getElementById("brand-home-btn");
 const providerPill = document.getElementById("provider-pill");
 const turnsPill = document.getElementById("turns-pill");
-const prefillBanner = document.getElementById("prefill-banner");
+const homeView = document.getElementById("home-view");
+const floatingCardsEl = document.getElementById("floating-cards");
+const projectShelfEl = document.getElementById("project-shelf");
+const spotlightView = document.getElementById("spotlight-view");
+const spotlightStage = document.getElementById("spotlight-stage");
+const backToCardsBtn = document.getElementById("back-to-cards-btn");
+const historyControls = document.getElementById("history-controls");
+const prevCardBtn = document.getElementById("prev-card-btn");
+const nextCardBtn = document.getElementById("next-card-btn");
+const historyCounter = document.getElementById("history-counter");
+const globalErrorEl = document.getElementById("global-error");
+
+const composerBackdrop = document.getElementById("composer-backdrop");
+const jackDock = document.getElementById("jack-dock");
+const jackFab = document.getElementById("jack-fab");
+const composerSheet = document.getElementById("composer-sheet");
+const closeComposerBtn = document.getElementById("close-composer-btn");
+const prefillHint = document.getElementById("prefill-hint");
+const inputEl = document.getElementById("prompt-input");
+const charCountEl = document.getElementById("char-count");
+const composerErrorEl = document.getElementById("composer-error");
+const sendBtn = document.getElementById("send-btn");
+
+const lightbox = document.getElementById("lightbox");
+const lightboxImg = document.getElementById("lightbox-img");
+const lightboxCaption = document.getElementById("lightbox-caption");
+const lightboxOpenRaw = document.getElementById("lightbox-open-raw");
+const lightboxClose = document.getElementById("lightbox-close");
 
 let sessionId = null;
 let maxChars = 800;
 let maxTurns = 12;
+let inFlight = false;
+let historyItems = [];
+let activeHistoryIdx = -1;
+
+/* ---------- Safe Inline Markdown Renderer (no raw ** or unsafe HTML) ---------- */
+
+function appendInlineMarkdown(parent, text) {
+  const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))/g;
+  let lastIndex = 0;
+  let match;
+  while ((match = tokenRe.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+    }
+    const token = match[0];
+    if (token.startsWith("**") && token.endsWith("**")) {
+      const strong = document.createElement("strong");
+      strong.textContent = token.slice(2, -2);
+      parent.appendChild(strong);
+    } else if (token.startsWith("`") && token.endsWith("`")) {
+      const code = document.createElement("code");
+      code.textContent = token.slice(1, -1);
+      parent.appendChild(code);
+    } else if (match[2] && match[3]) {
+      const a = document.createElement("a");
+      a.href = match[3];
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.className = "inline-link";
+      a.textContent = match[2];
+      parent.appendChild(a);
+    }
+    lastIndex = tokenRe.lastIndex;
+  }
+  if (lastIndex < text.length) {
+    parent.appendChild(document.createTextNode(text.slice(lastIndex)));
+  }
+}
+
+function renderRichBlocks(container, markdownText) {
+  const lines = String(markdownText || "").split(/\r?\n/);
+  let currentUl = null;
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      currentUl = null;
+      continue;
+    }
+    if (line.startsWith("- ") || line.startsWith("* ")) {
+      if (!currentUl) {
+        currentUl = document.createElement("ul");
+        container.appendChild(currentUl);
+      }
+      const li = document.createElement("li");
+      appendInlineMarkdown(li, line.slice(2).trim());
+      currentUl.appendChild(li);
+    } else {
+      currentUl = null;
+      const p = document.createElement("p");
+      appendInlineMarkdown(p, line);
+      container.appendChild(p);
+    }
+  }
+}
+
+/* ---------- Morphing Floating Jack Composer ---------- */
 
 function updateCharCount() {
   charCountEl.textContent = `${inputEl.value.length} / ${maxChars}`;
 }
 
-function appendMessage(role, text, { assets = [], meta = "" } = {}) {
-  const wrap = document.createElement("div");
-  wrap.className = `msg msg-${role}`;
-  wrap.textContent = text;
+function openComposer({ prefill = null, showHint = false } = {}) {
+  composerErrorEl.textContent = "";
+  if (prefill !== null) {
+    inputEl.value = prefill.slice(0, maxChars);
+  }
+  updateCharCount();
+  prefillHint.classList.toggle("hidden", !showHint);
+  jackFab.classList.add("hidden");
+  jackFab.setAttribute("aria-expanded", "true");
+  composerSheet.classList.remove("hidden");
+  jackDock.classList.add("is-open");
+  composerBackdrop.classList.remove("hidden");
 
-  if (assets.length > 0) {
-    const grid = document.createElement("div");
-    grid.className = "asset-grid";
-    for (const asset of assets) {
+  requestAnimationFrame(() => {
+    inputEl.focus();
+    const end = inputEl.value.length;
+    inputEl.setSelectionRange(end, end);
+  });
+}
+
+function closeComposer() {
+  composerSheet.classList.add("hidden");
+  composerBackdrop.classList.add("hidden");
+  jackDock.classList.remove("is-open");
+  jackFab.classList.remove("hidden");
+  jackFab.setAttribute("aria-expanded", "false");
+  prefillHint.classList.add("hidden");
+  composerErrorEl.textContent = "";
+}
+
+function setGlobalError(msg) {
+  if (!msg) {
+    globalErrorEl.classList.add("hidden");
+    globalErrorEl.textContent = "";
+    return;
+  }
+  globalErrorEl.textContent = msg;
+  globalErrorEl.classList.remove("hidden");
+}
+
+/* ---------- Lightbox ---------- */
+
+function openLightbox(asset) {
+  lightboxImg.src = asset.url;
+  lightboxImg.alt = asset.caption || asset.file || "Project visual";
+  lightboxCaption.textContent = asset.caption || asset.file || "";
+  lightboxOpenRaw.href = asset.url;
+  lightbox.classList.remove("hidden");
+  lightboxClose.focus();
+}
+
+function closeLightbox() {
+  lightbox.classList.add("hidden");
+  lightboxImg.src = "";
+}
+
+/* ---------- Landing Floating Cards & Repo Shelf ---------- */
+
+function renderHome(projects) {
+  floatingCardsEl.innerHTML = "";
+  projectShelfEl.innerHTML = "";
+
+  for (const proj of projects) {
+    const questions = proj.starter_questions || [];
+    questions.forEach((question, idx) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "starter-card";
+
+      const top = document.createElement("div");
+      top.className = "starter-card-top";
+
+      const tag = document.createElement("span");
+      tag.className = "starter-project-tag";
+      tag.textContent = proj.title;
+      top.appendChild(tag);
+
+      const previewAsset = (proj.assets || [])[idx] || proj.hero_asset;
+      if (previewAsset && previewAsset.url) {
+        const thumb = document.createElement("img");
+        thumb.className = "starter-thumb";
+        thumb.src = previewAsset.url;
+        thumb.alt = "";
+        thumb.loading = "lazy";
+        top.appendChild(thumb);
+      }
+
+      const qEl = document.createElement("div");
+      qEl.className = "starter-question";
+      qEl.textContent = question;
+
+      const cta = document.createElement("span");
+      cta.className = "starter-cta";
+      cta.textContent = "Ask Jack \u2192";
+
+      card.appendChild(top);
+      card.appendChild(qEl);
+      card.appendChild(cta);
+
+      card.addEventListener("click", () => {
+        openComposer({ prefill: question, showHint: true });
+      });
+
+      floatingCardsEl.appendChild(card);
+    });
+
+    const repoCard = document.createElement("article");
+    repoCard.className = "repo-card";
+
+    if (proj.hero_asset && proj.hero_asset.url) {
+      const media = document.createElement("div");
+      media.className = "repo-card-media";
+      const img = document.createElement("img");
+      img.src = proj.hero_asset.url;
+      img.alt = proj.title;
+      img.loading = "lazy";
+      media.appendChild(img);
+      repoCard.appendChild(media);
+    }
+
+    const body = document.createElement("div");
+    body.className = "repo-card-body";
+
+    const h3 = document.createElement("h3");
+    h3.textContent = proj.title;
+    const p = document.createElement("p");
+    p.textContent = proj.one_liner;
+
+    const links = document.createElement("div");
+    links.className = "repo-card-links";
+
+    const repoLink = document.createElement("a");
+    repoLink.className = "inline-link";
+    repoLink.href = proj.repo_url;
+    repoLink.target = "_blank";
+    repoLink.rel = "noopener noreferrer";
+    repoLink.textContent = "Open GitHub repo \u2197";
+    links.appendChild(repoLink);
+
+    if (proj.reflection_url) {
+      const refLink = document.createElement("a");
+      refLink.className = "inline-link";
+      refLink.href = proj.reflection_url;
+      refLink.target = "_blank";
+      refLink.rel = "noopener noreferrer";
+      refLink.textContent = "Project reflection \u2197";
+      links.appendChild(refLink);
+    }
+
+    body.appendChild(h3);
+    body.appendChild(p);
+    body.appendChild(links);
+    repoCard.appendChild(body);
+    projectShelfEl.appendChild(repoCard);
+  }
+}
+
+/* ---------- Spotlight View Rendering ---------- */
+
+function showHomeView() {
+  spotlightView.classList.add("hidden");
+  homeView.classList.remove("hidden");
+  setGlobalError("");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function updateHistoryControls() {
+  if (historyItems.length <= 1) {
+    historyControls.classList.add("hidden");
+    return;
+  }
+  historyControls.classList.remove("hidden");
+  historyCounter.textContent = `${activeHistoryIdx + 1} / ${historyItems.length}`;
+  prevCardBtn.disabled = activeHistoryIdx <= 0;
+  nextCardBtn.disabled = activeHistoryIdx >= historyItems.length - 1;
+}
+
+function showThinkingSpotlight(question) {
+  homeView.classList.add("hidden");
+  spotlightView.classList.remove("hidden");
+  setGlobalError("");
+
+  spotlightStage.innerHTML = "";
+  const card = document.createElement("article");
+  card.className = "spotlight-card thinking-card";
+
+  const avatar = document.createElement("div");
+  avatar.className = "thinking-avatar";
+  const img = document.createElement("img");
+  img.src = "/static/jack-icon.png";
+  img.alt = "Jack thinking";
+  avatar.appendChild(img);
+
+  const copy = document.createElement("div");
+  copy.className = "thinking-copy";
+  const h2 = document.createElement("h2");
+  h2.textContent = "Jack is checking the project notes...";
+  const p = document.createElement("p");
+  p.textContent = question;
+  copy.appendChild(h2);
+  copy.appendChild(p);
+
+  card.appendChild(avatar);
+  card.appendChild(copy);
+  spotlightStage.appendChild(card);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderSpotlightItem(item) {
+  homeView.classList.add("hidden");
+  spotlightView.classList.remove("hidden");
+  updateHistoryControls();
+
+  const { question, payload } = item;
+  const cardData = payload.card || {
+    headline: payload.reply || "",
+    metrics: [],
+    bullets: [],
+    details: "",
+    spotlight_assets: payload.assets || [],
+    all_assets: payload.assets || [],
+    follow_ups: [],
+  };
+
+  spotlightStage.innerHTML = "";
+  const article = document.createElement("article");
+  article.className = "spotlight-card";
+
+  // 1. Visitor's question echo
+  const qBar = document.createElement("div");
+  qBar.className = "spotlight-question-bar";
+  const qPrefix = document.createElement("span");
+  qPrefix.textContent = "Asked:";
+  const qStrong = document.createElement("strong");
+  qStrong.textContent = question;
+  qBar.appendChild(qPrefix);
+  qBar.appendChild(qStrong);
+  article.appendChild(qBar);
+
+  // 2. Project header + direct GitHub repo CTA
+  if (cardData.project_title || cardData.repo_url) {
+    const headerRow = document.createElement("div");
+    headerRow.className = "spotlight-header-row";
+
+    if (cardData.project_title) {
+      const badge = document.createElement("span");
+      badge.className = "project-badge";
+      badge.textContent = cardData.project_title;
+      headerRow.appendChild(badge);
+    }
+
+    const ctaGroup = document.createElement("div");
+    ctaGroup.className = "repo-cta-group";
+    if (cardData.repo_url) {
+      const repoBtn = document.createElement("a");
+      repoBtn.className = "repo-cta-btn";
+      repoBtn.href = cardData.repo_url;
+      repoBtn.target = "_blank";
+      repoBtn.rel = "noopener noreferrer";
+      repoBtn.textContent = "Read full repo on GitHub \u2197";
+      ctaGroup.appendChild(repoBtn);
+    }
+    if (cardData.reflection_url) {
+      const refBtn = document.createElement("a");
+      refBtn.className = "repo-cta-btn repo-cta-secondary";
+      refBtn.href = cardData.reflection_url;
+      refBtn.target = "_blank";
+      refBtn.rel = "noopener noreferrer";
+      refBtn.textContent = "Reflection \u2197";
+      ctaGroup.appendChild(refBtn);
+    }
+    if (ctaGroup.childElementCount > 0) {
+      headerRow.appendChild(ctaGroup);
+    }
+    article.appendChild(headerRow);
+  }
+
+  // 3. Punchy 1-line verdict headline
+  const headline = document.createElement("h2");
+  headline.className = "spotlight-headline";
+  appendInlineMarkdown(headline, cardData.headline || "Portfolio highlight");
+  article.appendChild(headline);
+
+  // 4. Key verified metrics strip (0 to 3 items)
+  const metrics = cardData.metrics || [];
+  if (metrics.length > 0) {
+    const strip = document.createElement("div");
+    strip.className = "metrics-strip";
+    for (const m of metrics) {
+      const pill = document.createElement("div");
+      pill.className = "metric-pill";
+      const val = document.createElement("span");
+      val.className = "metric-value";
+      val.textContent = m.value;
+      const lbl = document.createElement("span");
+      lbl.className = "metric-label";
+      lbl.textContent = m.label;
+      pill.appendChild(val);
+      pill.appendChild(lbl);
+      strip.appendChild(pill);
+    }
+    article.appendChild(strip);
+  }
+
+  // 5. Selective Visual Spotlight (1 to 2 relevant assets only)
+  const spotlightAssets = cardData.spotlight_assets || [];
+  if (spotlightAssets.length > 0) {
+    const visualsWrap = document.createElement("div");
+    visualsWrap.className = "spotlight-visuals";
+    for (const asset of spotlightAssets) {
       const fig = document.createElement("figure");
-      fig.className = "asset-card";
+      fig.className = "visual-frame";
 
-      const link = document.createElement("a");
-      link.href = asset.url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
+      const trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.className = "visual-trigger";
+      trigger.setAttribute("aria-label", `Inspect ${asset.caption || asset.file}`);
+      trigger.addEventListener("click", () => openLightbox(asset));
 
       const img = document.createElement("img");
       img.src = asset.url;
-      img.alt = asset.caption || asset.file;
+      img.alt = asset.file || "Project figure";
       img.loading = "lazy";
-      link.appendChild(img);
+      trigger.appendChild(img);
+
+      const hint = document.createElement("span");
+      hint.className = "visual-zoom-hint";
+      hint.textContent = "Tap to expand";
+      trigger.appendChild(hint);
 
       const cap = document.createElement("figcaption");
       cap.textContent = asset.caption || asset.file;
 
-      fig.appendChild(link);
+      fig.appendChild(trigger);
+      fig.appendChild(cap);
+      visualsWrap.appendChild(fig);
+    }
+    article.appendChild(visualsWrap);
+  }
+
+  // 6. Crisp takeaway bullets (2 to 3 scannable lines)
+  const bullets = cardData.bullets || [];
+  if (bullets.length > 0) {
+    const ul = document.createElement("ul");
+    ul.className = "takeaway-list";
+    for (const b of bullets) {
+      const li = document.createElement("li");
+      appendInlineMarkdown(li, b);
+      ul.appendChild(li);
+    }
+    article.appendChild(ul);
+  }
+
+  // 7. Progressive-disclosure drawer: Details & caveats
+  if (cardData.details && cardData.details.trim()) {
+    const detailsEl = document.createElement("details");
+    detailsEl.className = "drawer";
+    const summary = document.createElement("summary");
+    summary.textContent = "Details, setup nuances & honest caveats";
+    const body = document.createElement("div");
+    body.className = "drawer-body";
+    renderRichBlocks(body, cardData.details);
+    detailsEl.appendChild(summary);
+    detailsEl.appendChild(body);
+    article.appendChild(detailsEl);
+  }
+
+  // 8. Optional drawer for remaining verified visuals
+  const allAssets = cardData.all_assets || [];
+  if (allAssets.length > spotlightAssets.length) {
+    const galleryEl = document.createElement("details");
+    galleryEl.className = "drawer";
+    const summary = document.createElement("summary");
+    summary.textContent = `Browse all ${allAssets.length} verified visuals`;
+    const body = document.createElement("div");
+    body.className = "drawer-body";
+
+    const grid = document.createElement("div");
+    grid.className = "gallery-grid";
+    for (const asset of allAssets) {
+      const fig = document.createElement("figure");
+      fig.className = "gallery-thumb";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.addEventListener("click", () => openLightbox(asset));
+      const img = document.createElement("img");
+      img.src = asset.url;
+      img.alt = asset.file || "Visual";
+      img.loading = "lazy";
+      btn.appendChild(img);
+      const cap = document.createElement("figcaption");
+      cap.textContent = asset.caption || asset.file;
+      fig.appendChild(btn);
       fig.appendChild(cap);
       grid.appendChild(fig);
     }
-    wrap.appendChild(grid);
+    body.appendChild(grid);
+    galleryEl.appendChild(summary);
+    galleryEl.appendChild(body);
+    article.appendChild(galleryEl);
   }
 
-  if (meta) {
-    const metaEl = document.createElement("div");
-    metaEl.className = "msg-meta";
-    metaEl.textContent = meta;
-    wrap.appendChild(metaEl);
-  }
+  // 9. Contextual Follow-up Chips (open Jack composer prefilled for Send / Enter)
+  const followUps = cardData.follow_ups || [];
+  if (followUps.length > 0) {
+    const block = document.createElement("div");
+    block.className = "followups-block";
 
-  messagesEl.appendChild(wrap);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
-}
+    const label = document.createElement("span");
+    label.className = "followups-label";
+    label.textContent = "Keep exploring";
 
-function renderProjects(projects) {
-  projectListEl.innerHTML = "";
-  for (const proj of projects) {
-    const card = document.createElement("div");
-    card.className = "project-card";
-
-    const title = document.createElement("h3");
-    title.textContent = proj.title;
-
-    const desc = document.createElement("p");
-    desc.textContent = proj.one_liner;
-
-    const links = document.createElement("div");
-    links.className = "project-links";
-    const a = document.createElement("a");
-    a.href = proj.repo_url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    a.textContent = "View GitHub repo";
-    links.appendChild(a);
-
-    const starters = document.createElement("div");
-    starters.className = "starter-list";
-    for (const q of proj.starter_questions || []) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "starter-btn";
-      btn.textContent = q;
-      btn.addEventListener("click", () => {
-        inputEl.value = q.slice(0, maxChars);
-        updateCharCount();
-        prefillBanner.classList.add("hidden");
-        inputEl.focus();
+    const row = document.createElement("div");
+    row.className = "followups-row";
+    for (const q of followUps) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "followup-chip";
+      chip.textContent = q;
+      chip.addEventListener("click", () => {
+        openComposer({ prefill: q, showHint: true });
       });
-      starters.appendChild(btn);
+      row.appendChild(chip);
     }
 
-    card.appendChild(title);
-    card.appendChild(desc);
-    card.appendChild(links);
-    card.appendChild(starters);
-    projectListEl.appendChild(card);
-  }
-}
-
-function resetChat() {
-  sessionId = null;
-  messagesEl.innerHTML = "";
-  errorEl.textContent = "";
-  turnsPill.textContent = `0 / ${maxTurns} turns`;
-  appendMessage(
-    "assistant",
-    "Woof, Jack here: Russell's AI portfolio assistant! Pick a starter question on the left or ask me anything about the showcased projects."
-  );
-}
-
-async function init() {
-  try {
-    const res = await fetch("/api/projects");
-    const data = await res.json();
-    maxChars = data.max_input_chars || 800;
-    maxTurns = data.max_turns_per_session || 12;
-    inputEl.maxLength = maxChars;
-    providerPill.textContent = `${data.provider} · ${data.model}`;
-    renderProjects(data.projects || []);
-  } catch (err) {
-    providerPill.textContent = "offline";
-    errorEl.textContent = `Could not load project list: ${err.message}`;
+    block.appendChild(label);
+    block.appendChild(row);
+    article.appendChild(block);
   }
 
-  resetChat();
+  // 10. Quiet metadata line
+  const footer = document.createElement("div");
+  footer.className = "spotlight-meta-footer";
+  const toolNote =
+    payload.tools_used && payload.tools_used.length
+      ? `Checked: ${payload.tools_used.join(", ")}`
+      : payload.stop_reason;
+  const left = document.createElement("span");
+  left.textContent = `${payload.provider} (${payload.model}) \u00b7 ${toolNote}`;
+  footer.appendChild(left);
+  article.appendChild(footer);
 
-  // Support ?q=... from GitHub README links by prefilling ONLY (never auto-sending on load)
-  const params = new URLSearchParams(window.location.search);
-  const prefill = (params.get("q") || "").trim();
-  if (prefill) {
-    inputEl.value = prefill.slice(0, maxChars);
-    prefillBanner.classList.remove("hidden");
-    inputEl.focus();
-  }
-  updateCharCount();
+  spotlightStage.appendChild(article);
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-formEl.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const message = inputEl.value.trim();
-  if (!message) return;
+/* ---------- Submitting a Question ---------- */
 
-  errorEl.textContent = "";
-  prefillBanner.classList.add("hidden");
-  appendMessage("user", message);
+async function submitQuestion(rawMessage) {
+  const message = rawMessage.trim();
+  if (!message || inFlight) return;
+
+  inFlight = true;
+  sendBtn.disabled = true;
   inputEl.value = "";
   updateCharCount();
-  sendBtn.disabled = true;
+
+  // Immediately collapse the floating composer back into Jack's icon on Send
+  closeComposer();
+  jackFab.classList.add("is-thinking");
+  showThinkingSpotlight(message);
 
   try {
     const res = await fetch("/api/chat", {
@@ -165,27 +574,110 @@ formEl.addEventListener("submit", async (e) => {
     });
     const payload = await res.json();
     if (!res.ok) {
-      errorEl.textContent = payload.detail || `Request failed (${res.status})`;
+      setGlobalError(payload.detail || `Request failed (${res.status})`);
+      if (historyItems.length > 0 && activeHistoryIdx >= 0) {
+        renderSpotlightItem(historyItems[activeHistoryIdx]);
+      } else {
+        showHomeView();
+      }
       return;
     }
+
     sessionId = payload.session_id;
-    turnsPill.textContent = `${payload.turns_used} / ${payload.max_turns} turns`;
-    const toolNote = payload.tools_used.length
-      ? `Tools: ${payload.tools_used.join(", ")}`
-      : payload.stop_reason;
-    appendMessage("assistant", payload.reply, {
-      assets: payload.assets || [],
-      meta: `${payload.provider} (${payload.model}) · ${toolNote}`,
-    });
+    turnsPill.textContent = `${payload.turns_used} / ${payload.max_turns}`;
+
+    historyItems.push({ question: message, payload });
+    activeHistoryIdx = historyItems.length - 1;
+    renderSpotlightItem(historyItems[activeHistoryIdx]);
   } catch (err) {
-    errorEl.textContent = `Network error: ${err.message}`;
+    setGlobalError(`Network error: ${err.message}`);
+    if (historyItems.length > 0 && activeHistoryIdx >= 0) {
+      renderSpotlightItem(historyItems[activeHistoryIdx]);
+    } else {
+      showHomeView();
+    }
   } finally {
+    inFlight = false;
     sendBtn.disabled = false;
-    inputEl.focus();
+    jackFab.classList.remove("is-thinking");
+  }
+}
+
+/* ---------- Events & Initialization ---------- */
+
+jackFab.addEventListener("click", () => openComposer());
+closeComposerBtn.addEventListener("click", closeComposer);
+composerBackdrop.addEventListener("click", closeComposer);
+brandHomeBtn.addEventListener("click", showHomeView);
+backToCardsBtn.addEventListener("click", showHomeView);
+
+prevCardBtn.addEventListener("click", () => {
+  if (activeHistoryIdx > 0) {
+    activeHistoryIdx -= 1;
+    renderSpotlightItem(historyItems[activeHistoryIdx]);
+  }
+});
+
+nextCardBtn.addEventListener("click", () => {
+  if (activeHistoryIdx < historyItems.length - 1) {
+    activeHistoryIdx += 1;
+    renderSpotlightItem(historyItems[activeHistoryIdx]);
+  }
+});
+
+composerSheet.addEventListener("submit", (e) => {
+  e.preventDefault();
+  submitQuestion(inputEl.value);
+});
+
+inputEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    submitQuestion(inputEl.value);
+  } else if (e.key === "Escape") {
+    closeComposer();
   }
 });
 
 inputEl.addEventListener("input", updateCharCount);
-resetBtn.addEventListener("click", resetChat);
+
+lightboxClose.addEventListener("click", closeLightbox);
+lightbox.addEventListener("click", (e) => {
+  if (e.target === lightbox) closeLightbox();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (!lightbox.classList.contains("hidden")) {
+      closeLightbox();
+    } else if (!composerSheet.classList.contains("hidden")) {
+      closeComposer();
+    }
+  }
+});
+
+async function init() {
+  try {
+    const res = await fetch("/api/projects");
+    const data = await res.json();
+    maxChars = data.max_input_chars || 800;
+    maxTurns = data.max_turns_per_session || 12;
+    inputEl.maxLength = maxChars;
+    providerPill.textContent = `${data.provider} \u00b7 ${data.model}`;
+    turnsPill.textContent = `0 / ${maxTurns}`;
+    renderHome(data.projects || []);
+  } catch (err) {
+    providerPill.textContent = "offline";
+    setGlobalError(`Could not load project cards: ${err.message}`);
+  }
+
+  // Support ?q=... links from GitHub README by opening the composer prefilled (never auto-sending)
+  const params = new URLSearchParams(window.location.search);
+  const prefill = (params.get("q") || "").trim();
+  if (prefill) {
+    openComposer({ prefill, showHint: true });
+  }
+  updateCharCount();
+}
 
 init();

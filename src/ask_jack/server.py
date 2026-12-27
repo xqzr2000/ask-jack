@@ -14,7 +14,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from ask_jack.agent import AskJackAgent
+from ask_jack.agent import IDENTITY_REPLY, AskJackAgent
+from ask_jack.cards import build_identity_card, build_static_budget_card, parse_answer_card
 from ask_jack.core.types import LLMClient, ModelSettings
 from ask_jack.guardrails import (
     BudgetStore,
@@ -36,6 +37,7 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     session_id: str
     reply: str
+    card: dict[str, Any]
     provider: str
     model: str
     stop_reason: str
@@ -62,7 +64,7 @@ def create_app(
     limiter = SlidingWindowRateLimiter(max_requests=config.max_requests_per_hour)
 
     sessions: dict[str, tuple[AskJackAgent, int]] = {}
-    app = FastAPI(title="Ask Jack", version="0.1.0")
+    app = FastAPI(title="Ask Jack", version="0.2.0")
 
     @app.get("/healthz")
     async def healthz() -> dict[str, Any]:
@@ -116,9 +118,11 @@ def create_app(
 
         snap = store.snapshot()
         if snap.paused:
+            static_card = build_static_budget_card(lib)
             return ChatResponse(
                 session_id=sid,
                 reply=lib.static_faq_summary(),
+                card=static_card.to_dict(),
                 provider="static",
                 model="budget-cap-fallback",
                 stop_reason="budget_cap",
@@ -134,7 +138,7 @@ def create_app(
             agent = AskJackAgent(
                 llm=active_llm,
                 library=lib,
-                settings=ModelSettings(model=active_llm.default_model, max_output_tokens=600),
+                settings=ModelSettings(model=active_llm.default_model, max_output_tokens=750),
             )
             turns = 0
 
@@ -160,14 +164,27 @@ def create_app(
             result.usage.estimated_cost_usd, result.usage.total_tokens
         )
 
+        if result.stop_reason == "identity_shortcut":
+            card = build_identity_card(IDENTITY_REPLY, lib)
+            reply_text = result.final_text
+        else:
+            card = parse_answer_card(
+                result.final_text,
+                question=text,
+                available_assets=result.assets,
+                library=lib,
+            )
+            reply_text = card.to_plain_reply()
+
         return ChatResponse(
             session_id=sid,
-            reply=result.final_text,
+            reply=reply_text,
+            card=card.to_dict(),
             provider=active_llm.provider_name,
             model=active_llm.default_model,
             stop_reason=result.stop_reason,
             tools_used=result.tools_used,
-            assets=result.assets,
+            assets=card.spotlight_assets,
             turns_used=turns,
             max_turns=config.max_turns_per_session,
             budget_paused=updated_snap.paused,

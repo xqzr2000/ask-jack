@@ -16,6 +16,7 @@ starter_questions:
   - "Walk me through Mario Ops: what was the main finding?"
   - "Did the in-game notes actually help Astra reach the flag?"
   - "Why can the small Double DQN play live while GPT-6.3 Astra cannot?"
+  - "How did Mario Ops move from Colab notebooks to Docker and AWS?"
 assets:
   - file: comparison.png
     caption: "Three Marios on World 1-1: Double DQN (left), GPT-6.3 Astra without in-game notes (middle), and Astra with in-game notes (right)."

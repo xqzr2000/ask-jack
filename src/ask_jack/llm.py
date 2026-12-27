@@ -184,17 +184,64 @@ class FakeLLM:
         last = messages[-1]
         if last.get("role") == "tool":
             obs = str(last.get("content") or "")
-            preview_lines = [line for line in obs.splitlines() if line.strip()][:10]
-            body = "\n".join(preview_lines)
-            return LLMResponse(
-                message={
-                    "role": "assistant",
-                    "content": (
-                        "Running in offline preview mode (no ZAI_API_KEY or GEMINI_API_KEY set). "
-                        "Here is what I retrieved from Russell's verified portfolio brief:\n\n"
-                        f"{body}"
+            user_msgs = [str(m.get("content") or "") for m in messages if m.get("role") == "user"]
+            latest_q = (user_msgs[-1] if user_msgs else "").lower()
+
+            if "slug: mario-ops" in obs:
+                asset_choice = ["comparison.png"]
+                if any(k in latest_q for k in ("note", "harness", "loop")):
+                    asset_choice = ["v3_loop.svg", "astra-notes-off.png"]
+                elif any(k in latest_q for k in ("dqn", "live", "speed")):
+                    asset_choice = ["ddqn.png"]
+                elif any(k in latest_q for k in ("death", "fail", "goomba")):
+                    asset_choice = ["run1_landing.png"]
+
+                card_json = {
+                    "project_slug": "mario-ops",
+                    "headline": "The model mattered; the in-game notes did not.",
+                    "metrics": [
+                        {"label": "Astra flags", "value": "5 of 9"},
+                        {"label": "Smaller models", "value": "0 of 12"},
+                        {"label": "Live DQN speed", "value": "0.8 ms/step"},
+                    ],
+                    "bullets": [
+                        "**Controlled test:** GPT-6.3 Astra cleared World 1-1 across all harness setups, including one flag with notes turned off.",
+                        "**Same harness, smaller models:** two smaller vision models reached **0 of 12** flags on the exact same V3 loop (p ≈ 0.006).",
+                        "**Speed vs. generality:** the 1.7M-parameter Double DQN plays live (~0.8 ms), while Astra needs ~5 s per API call.",
+                    ],
+                    "details": (
+                        "Offline preview mode (no `ZAI_API_KEY` or `GEMINI_API_KEY` set). "
+                        "Honest caveats from the brief: 3 games per arm is a small sample, the "
+                        "Double DQN checkpoint flag rate was not formally benchmarked across seeds, "
+                        "and 64-vCPU AWS scaling remains deferred."
                     ),
-                },
+                    "asset_files": asset_choice,
+                    "follow_ups": [
+                        "Did the in-game notes actually help Astra reach the flag?",
+                        "Why can the small Double DQN play live while GPT-6.3 Astra cannot?",
+                        "How did Mario Ops move from Colab notebooks to Docker and AWS?",
+                    ],
+                }
+                return LLMResponse(
+                    message={"role": "assistant", "content": json.dumps(card_json)},
+                    usage=Usage(),
+                    finish_reason="stop",
+                )
+
+            preview_lines = [line.lstrip("- ").strip() for line in obs.splitlines() if line.strip()]
+            card_json = {
+                "headline": "Curated projects currently loaded in Ask Jack.",
+                "metrics": [],
+                "bullets": preview_lines[1:4] or preview_lines[:3],
+                "details": "Offline preview mode (set `ZAI_API_KEY` or `GEMINI_API_KEY` for live answers).",
+                "asset_files": [],
+                "follow_ups": [
+                    "Walk me through Mario Ops: what was the main finding?",
+                    "Did the in-game notes actually help Astra reach the flag?",
+                ],
+            }
+            return LLMResponse(
+                message={"role": "assistant", "content": json.dumps(card_json)},
                 usage=Usage(),
                 finish_reason="stop",
             )

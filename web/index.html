@@ -2,69 +2,182 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ask Jack · Russell's Portfolio Assistant</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Ask Jack | Russell's Project Showcase</title>
+    <meta
+      name="description"
+      content="Short on time? Ask Jack to walk through Russell's public machine learning and data projects with verified results, visuals, and honest caveats."
+    />
+    <link rel="icon" type="image/png" href="/static/jack-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
   <body>
-    <div class="layout">
-      <aside class="sidebar">
-        <div class="brand">
-          <div class="avatar" aria-hidden="true">J</div>
-          <div>
-            <h1>Ask Jack</h1>
-            <p class="subtitle">Russell's AI portfolio assistant</p>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button id="brand-home-btn" type="button" class="brand-link" aria-label="Return to Ask Jack home">
+          <span class="brand-avatar">
+            <img src="/static/jack-icon.png" alt="" width="36" height="36" />
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">Ask Jack</span>
+            <span class="brand-sub">Russell's portfolio guide</span>
+          </span>
+        </button>
+
+        <div class="topbar-meta">
+          <span id="provider-pill" class="meta-chip meta-chip-provider">Connecting...</span>
+          <span id="turns-pill" class="meta-chip">0 / 12</span>
+          <a
+            class="meta-link"
+            href="https://github.com/xqzr2000"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub &#8599;
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage">
+      <!-- View 1: Warm Landing Canvas with Floating Starter Cards -->
+      <section id="home-view" class="home-view" aria-label="Featured starter questions">
+        <div class="hero">
+          <div class="hero-copy">
+            <h1>Short on time?<br />Ask Jack instead.</h1>
+            <p class="hero-lead">
+              Tap a card for a 10-second visual brief on Russell's public projects, grounded in
+              verified results, real figures, and honest caveats.
+            </p>
+          </div>
+          <div class="hero-mascot" aria-hidden="true">
+            <img
+              src="/static/jack-full.png"
+              alt="Jack the portfolio guide puppy"
+              width="210"
+              height="320"
+            />
           </div>
         </div>
 
-        <div class="status-row">
-          <span id="provider-pill" class="pill">Loading...</span>
-          <span id="turns-pill" class="pill pill-muted">0 / 12 turns</span>
+        <section class="cards-section" aria-labelledby="starter-heading">
+          <div class="section-label-row">
+            <h2 id="starter-heading" class="section-kicker">Pick a question to start</h2>
+            <span class="section-hint">Opens Jack's prompt so you can send or tweak it</span>
+          </div>
+          <div id="floating-cards" class="floating-cards-grid"></div>
+        </section>
+
+        <section class="projects-section" aria-labelledby="projects-heading">
+          <div class="section-label-row">
+            <h2 id="projects-heading" class="section-kicker">Showcased repositories</h2>
+            <span class="section-hint">Read-only briefs from this repo's <code>info/</code> folder</span>
+          </div>
+          <div id="project-shelf" class="project-shelf"></div>
+        </section>
+      </section>
+
+      <!-- View 2: Single-Focus Spotlight Answer Card -->
+      <section id="spotlight-view" class="spotlight-view hidden" aria-live="polite">
+        <div class="spotlight-nav">
+          <button id="back-to-cards-btn" type="button" class="nav-pill-btn">
+            <span aria-hidden="true">&#8592;</span> All cards
+          </button>
+
+          <div id="history-controls" class="history-controls hidden">
+            <button id="prev-card-btn" type="button" class="icon-nav-btn" aria-label="Previous answer">
+              &#8592;
+            </button>
+            <span id="history-counter" class="history-counter">1 / 1</span>
+            <button id="next-card-btn" type="button" class="icon-nav-btn" aria-label="Next answer">
+              &#8594;
+            </button>
+          </div>
         </div>
 
-        <section class="sidebar-section">
-          <h2>Showcased projects</h2>
-          <div id="project-list" class="project-list"></div>
-        </section>
+        <div id="spotlight-stage" class="spotlight-stage"></div>
+      </section>
 
-        <section class="sidebar-section sidebar-note">
-          <p>
-            Jack only reads curated briefs and verified visuals from this repo's
-            <code>info/</code> folder. No code execution or private data is connected.
-          </p>
-        </section>
-      </aside>
+      <div id="global-error" class="global-error hidden" role="alert"></div>
+    </main>
 
-      <main class="chat-panel">
-        <header class="chat-header">
-          <div>
-            <strong>Portfolio Q&amp;A</strong>
-            <span class="header-hint">Grounded in verified project records and limitations</span>
-          </div>
-          <button id="reset-btn" type="button" class="btn-secondary">New chat</button>
-        </header>
+    <!-- Backdrop for mobile composer sheet -->
+    <div id="composer-backdrop" class="composer-backdrop hidden" aria-hidden="true"></div>
 
-        <div id="messages" class="messages" aria-live="polite"></div>
+    <!-- Floating Jack Icon that morphs into a Composer on click, and collapses on Send -->
+    <div id="jack-dock" class="jack-dock">
+      <button
+        id="jack-fab"
+        type="button"
+        class="jack-fab"
+        aria-expanded="false"
+        aria-controls="composer-sheet"
+        aria-label="Open Ask Jack composer"
+      >
+        <span class="jack-fab-avatar">
+          <img src="/static/jack-icon.png" alt="Ask Jack" width="56" height="56" />
+        </span>
+        <span class="jack-fab-label">Ask Jack</span>
+      </button>
 
-        <form id="chat-form" class="composer">
-          <div id="prefill-banner" class="prefill-banner hidden">
-            Starter question loaded from link. Review or edit, then click <strong>Send</strong>.
+      <form id="composer-sheet" class="composer-sheet hidden" aria-label="Ask Jack a question">
+        <div class="composer-top">
+          <div class="composer-title">
+            <img src="/static/jack-icon.png" alt="" width="30" height="30" />
+            <span>Ask Jack</span>
           </div>
-          <div class="composer-row">
-            <textarea
-              id="prompt-input"
-              rows="2"
-              maxlength="800"
-              placeholder="Ask Jack about Mario Ops, experiment results, or engineering trade-offs..."
-            ></textarea>
-            <button id="send-btn" type="submit" class="btn-primary">Send</button>
-          </div>
-          <div class="composer-footer">
-            <span id="char-count">0 / 800</span>
-            <span id="error-banner" class="error-text"></span>
-          </div>
-        </form>
-      </main>
+          <button
+            id="close-composer-btn"
+            type="button"
+            class="close-btn"
+            aria-label="Close composer"
+          >
+            &#215;
+          </button>
+        </div>
+
+        <div id="prefill-hint" class="prefill-hint hidden">
+          Ready to ask: edit if you like, then press <strong>Enter</strong> or tap <strong>Send</strong>.
+        </div>
+
+        <label class="sr-only" for="prompt-input">Your question for Jack</label>
+        <textarea
+          id="prompt-input"
+          rows="2"
+          maxlength="800"
+          placeholder="Ask about Mario Ops results, trade-offs, or how it was built..."
+        ></textarea>
+
+        <div class="composer-actions">
+          <span id="char-count" class="char-count">0 / 800</span>
+          <span id="composer-error" class="composer-error" role="alert"></span>
+          <button id="send-btn" type="submit" class="send-btn">
+            Send <span aria-hidden="true">&#8599;</span>
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Full-screen Lightbox for zooming into charts and screenshots (phone-friendly) -->
+    <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Image preview">
+      <div class="lightbox-inner">
+        <button id="lightbox-close" type="button" class="lightbox-close" aria-label="Close image preview">
+          &#215;
+        </button>
+        <img id="lightbox-img" src="" alt="" />
+        <div class="lightbox-footer">
+          <p id="lightbox-caption"></p>
+          <a id="lightbox-open-raw" href="#" target="_blank" rel="noopener noreferrer">
+            Open full size &#8599;
+          </a>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="/static/app.js"></script>

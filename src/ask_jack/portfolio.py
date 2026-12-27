@@ -118,9 +118,15 @@ class PortfolioLibrary:
                 "status": p.status,
                 "completed_date": p.completed_date,
                 "repo_url": p.repo_url,
+                "reflection_url": p.reflection_url,
                 "tags": list(p.tags),
                 "one_liner": p.one_liner,
                 "starter_questions": list(p.starter_questions),
+                "hero_asset": (
+                    {"file": p.assets[0].file, "caption": p.assets[0].caption, "url": p.assets[0].url}
+                    if p.assets
+                    else None
+                ),
                 "assets": [{"file": a.file, "caption": a.caption, "url": a.url} for a in p.assets],
             }
             for p in self.projects.values()

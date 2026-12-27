@@ -39,6 +39,10 @@ class ProviderConfig:
     # Conservative USD per 1M tokens: (input_rate, output_rate)
     usd_per_1m_input: float
     usd_per_1m_output: float
+    # Default reasoning_effort sent on OpenAI-compatible payloads to avoid slow max-thinking defaults.
+    # Z.ai glm-5.3-flash forces thinking on and defaults to "max"; "low" is its fastest supported level.
+    # Google Gemini 2.5 Flash supports "none" to disable thinking completely.
+    default_reasoning_effort: str | None = None
 
 
 PROVIDERS: dict[str, ProviderConfig] = {
@@ -50,6 +54,7 @@ PROVIDERS: dict[str, ProviderConfig] = {
         default_model="glm-5.3-flash",
         usd_per_1m_input=0.15,
         usd_per_1m_output=0.50,
+        default_reasoning_effort="low",
     ),
     "gemini": ProviderConfig(
         name="gemini",
@@ -59,6 +64,7 @@ PROVIDERS: dict[str, ProviderConfig] = {
         default_model="gemini-2.5-flash",
         usd_per_1m_input=0.30,
         usd_per_1m_output=2.50,
+        default_reasoning_effort="none",
     ),
 }
 
@@ -87,13 +93,38 @@ class OpenAICompatLLM:
         api_key: str,
         *,
         model: str | None = None,
+        reasoning_effort: str | None = None,
         timeout: float = 45.0,
     ) -> None:
         self.provider = provider
         self.provider_name = provider.name
         self.default_model = model or provider.default_model
+        self.reasoning_effort = (
+            provider.default_reasoning_effort if reasoning_effort is None else (reasoning_effort or None)
+        )
         self._api_key = api_key
         self._timeout = timeout
+
+    def build_payload(
+        self,
+        messages: list[dict[str, Any]],
+        settings: ModelSettings,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": settings.model or self.default_model,
+            "messages": messages,
+            "max_tokens": settings.max_output_tokens,
+        }
+        if settings.temperature is not None:
+            payload["temperature"] = settings.temperature
+        effort = settings.reasoning_effort if settings.reasoning_effort is not None else self.reasoning_effort
+        if effort:
+            payload["reasoning_effort"] = effort
+        if tools:
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
+        return payload
 
     async def chat(
         self,
@@ -102,16 +133,7 @@ class OpenAICompatLLM:
         tools: list[dict[str, Any]] | None = None,
     ) -> LLMResponse:
         url = f"{self.provider.base_url.rstrip('/')}/chat/completions"
-        payload: dict[str, Any] = {
-            "model": settings.model or self.default_model,
-            "messages": messages,
-            "max_tokens": settings.max_output_tokens,
-        }
-        if settings.temperature is not None:
-            payload["temperature"] = settings.temperature
-        if tools:
-            payload["tools"] = tools
-            payload["tool_choice"] = "auto"
+        payload = self.build_payload(messages, settings, tools=tools)
 
         headers = {
             "Authorization": f"Bearer {self._api_key}",
@@ -174,6 +196,49 @@ class FakeLLM:
 
     provider_name = "fake"
     default_model = "fake-offline"
+    reasoning_effort: str | None = None
+
+    @staticmethod
+    def _mario_card_response(latest_q: str) -> LLMResponse:
+        asset_choice = ["comparison.png"]
+        if any(k in latest_q for k in ("note", "harness", "loop")):
+            asset_choice = ["v3_loop.svg", "astra-notes-off.png"]
+        elif any(k in latest_q for k in ("dqn", "live", "speed")):
+            asset_choice = ["ddqn.png"]
+        elif any(k in latest_q for k in ("death", "fail", "goomba")):
+            asset_choice = ["run1_landing.png"]
+
+        card_json = {
+            "project_slug": "mario-ops",
+            "headline": "The model mattered; the in-game notes did not.",
+            "metrics": [
+                {"label": "Astra flags", "value": "5 of 9"},
+                {"label": "Smaller models", "value": "0 of 12"},
+                {"label": "Live DQN speed", "value": "0.8 ms/step"},
+            ],
+            "bullets": [
+                "**Controlled test:** GPT-6.3 Astra cleared World 1-1 across all harness setups, including one flag with notes turned off.",
+                "**Same harness, smaller models:** two smaller vision models reached **0 of 12** flags on the exact same V3 loop (p ≈ 0.006).",
+                "**Speed vs. generality:** the 1.7M-parameter Double DQN plays live (~0.8 ms), while Astra needs ~5 s per API call.",
+            ],
+            "details": (
+                "Offline preview mode (no `ZAI_API_KEY` or `GEMINI_API_KEY` set). "
+                "Honest caveats from the brief: 3 games per arm is a small sample, the "
+                "Double DQN checkpoint flag rate was not formally benchmarked across seeds, "
+                "and 64-vCPU AWS scaling remains deferred."
+            ),
+            "asset_files": asset_choice,
+            "follow_ups": [
+                "Did the in-game notes actually help Astra reach the flag?",
+                "Why can the small Double DQN play live while GPT-6.3 Astra cannot?",
+                "How did Mario Ops move from Colab notebooks to Docker and AWS?",
+            ],
+        }
+        return LLMResponse(
+            message={"role": "assistant", "content": json.dumps(card_json)},
+            usage=Usage(),
+            finish_reason="stop",
+        )
 
     async def chat(
         self,
@@ -182,51 +247,14 @@ class FakeLLM:
         tools: list[dict[str, Any]] | None = None,
     ) -> LLMResponse:
         last = messages[-1]
+        user_msgs = [str(m.get("content") or "") for m in messages if m.get("role") == "user"]
+        latest_q = (user_msgs[-1] if user_msgs else "").lower()
+        system_text = str(messages[0].get("content") or "") if messages else ""
+
         if last.get("role") == "tool":
             obs = str(last.get("content") or "")
-            user_msgs = [str(m.get("content") or "") for m in messages if m.get("role") == "user"]
-            latest_q = (user_msgs[-1] if user_msgs else "").lower()
-
             if "slug: mario-ops" in obs:
-                asset_choice = ["comparison.png"]
-                if any(k in latest_q for k in ("note", "harness", "loop")):
-                    asset_choice = ["v3_loop.svg", "astra-notes-off.png"]
-                elif any(k in latest_q for k in ("dqn", "live", "speed")):
-                    asset_choice = ["ddqn.png"]
-                elif any(k in latest_q for k in ("death", "fail", "goomba")):
-                    asset_choice = ["run1_landing.png"]
-
-                card_json = {
-                    "project_slug": "mario-ops",
-                    "headline": "The model mattered; the in-game notes did not.",
-                    "metrics": [
-                        {"label": "Astra flags", "value": "5 of 9"},
-                        {"label": "Smaller models", "value": "0 of 12"},
-                        {"label": "Live DQN speed", "value": "0.8 ms/step"},
-                    ],
-                    "bullets": [
-                        "**Controlled test:** GPT-6.3 Astra cleared World 1-1 across all harness setups, including one flag with notes turned off.",
-                        "**Same harness, smaller models:** two smaller vision models reached **0 of 12** flags on the exact same V3 loop (p ≈ 0.006).",
-                        "**Speed vs. generality:** the 1.7M-parameter Double DQN plays live (~0.8 ms), while Astra needs ~5 s per API call.",
-                    ],
-                    "details": (
-                        "Offline preview mode (no `ZAI_API_KEY` or `GEMINI_API_KEY` set). "
-                        "Honest caveats from the brief: 3 games per arm is a small sample, the "
-                        "Double DQN checkpoint flag rate was not formally benchmarked across seeds, "
-                        "and 64-vCPU AWS scaling remains deferred."
-                    ),
-                    "asset_files": asset_choice,
-                    "follow_ups": [
-                        "Did the in-game notes actually help Astra reach the flag?",
-                        "Why can the small Double DQN play live while GPT-6.3 Astra cannot?",
-                        "How did Mario Ops move from Colab notebooks to Docker and AWS?",
-                    ],
-                }
-                return LLMResponse(
-                    message={"role": "assistant", "content": json.dumps(card_json)},
-                    usage=Usage(),
-                    finish_reason="stop",
-                )
+                return self._mario_card_response(latest_q)
 
             preview_lines = [line.lstrip("- ").strip() for line in obs.splitlines() if line.strip()]
             card_json = {
@@ -245,6 +273,10 @@ class FakeLLM:
                 usage=Usage(),
                 finish_reason="stop",
             )
+
+        # Single-pass fast path: preloaded project brief is already in the system prompt
+        if "Pre-loaded verified project record(s)" in system_text and "slug: mario-ops" in system_text:
+            return self._mario_card_response(latest_q)
 
         user_text = str(last.get("content") or "").lower()
         tool_names = {
@@ -300,6 +332,15 @@ class FakeLLM:
         )
 
 
+def _parse_reasoning_effort_env() -> str | None:
+    raw = os.getenv("ASK_JACK_REASONING_EFFORT", "").strip().lower()
+    if not raw:
+        return None
+    if raw == "default":
+        return ""
+    return raw
+
+
 def build_llm_from_env() -> OpenAICompatLLM | FakeLLM:
     """Select LLM provider from environment variables cleanly.
 
@@ -310,6 +351,7 @@ def build_llm_from_env() -> OpenAICompatLLM | FakeLLM:
     """
     explicit = os.getenv("ASK_JACK_PROVIDER", "").strip().lower()
     model_override = os.getenv("ASK_JACK_MODEL", "").strip() or None
+    reasoning_override = _parse_reasoning_effort_env()
 
     if explicit == "fake":
         return FakeLLM()
@@ -321,7 +363,12 @@ def build_llm_from_env() -> OpenAICompatLLM | FakeLLM:
             raise LLMError(
                 f"ASK_JACK_PROVIDER={explicit!r} requires {cfg.key_env} to be set."
             )
-        return OpenAICompatLLM(cfg, api_key=key, model=model_override)
+        return OpenAICompatLLM(
+            cfg,
+            api_key=key,
+            model=model_override,
+            reasoning_effort=reasoning_override,
+        )
 
     if explicit:
         valid = ", ".join([*sorted(PROVIDERS), "fake"])
@@ -331,6 +378,11 @@ def build_llm_from_env() -> OpenAICompatLLM | FakeLLM:
         cfg = PROVIDERS[name]
         key = os.getenv(cfg.key_env, "").strip()
         if key:
-            return OpenAICompatLLM(cfg, api_key=key, model=model_override)
+            return OpenAICompatLLM(
+                cfg,
+                api_key=key,
+                model=model_override,
+                reasoning_effort=reasoning_override,
+            )
 
     return FakeLLM()

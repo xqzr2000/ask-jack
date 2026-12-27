@@ -31,7 +31,8 @@ class Usage:
 class ModelSettings:
     model: str
     temperature: float | None = 0.2
-    max_output_tokens: int = 600
+    max_output_tokens: int = 900
+    reasoning_effort: str | None = None
 
 
 @dataclass

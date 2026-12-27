@@ -534,16 +534,28 @@ function renderSpotlightItem(item) {
     article.appendChild(block);
   }
 
-  // 10. Quiet metadata line
+  // 10. Quiet metadata line (with measured latency and cache indicator)
   const footer = document.createElement("div");
   footer.className = "spotlight-meta-footer";
   const toolNote =
     payload.tools_used && payload.tools_used.length
       ? `Checked: ${payload.tools_used.join(", ")}`
       : payload.stop_reason;
+  const effortSuffix = payload.reasoning_effort ? ` \u00b7 ${payload.reasoning_effort}` : "";
+  const latencyMs = Number(payload.latency_ms || 0);
+  const timingText =
+    latencyMs >= 1000 ? `${(latencyMs / 1000).toFixed(1)} s` : `${Math.max(1, latencyMs)} ms`;
+
   const left = document.createElement("span");
-  left.textContent = `${payload.provider} (${payload.model}) \u00b7 ${toolNote}`;
+  left.textContent = `${payload.provider} (${payload.model}${effortSuffix}) \u00b7 ${toolNote}`;
   footer.appendChild(left);
+
+  const right = document.createElement("span");
+  right.className = payload.cached ? "cache-pill" : "";
+  right.textContent = payload.cached
+    ? `Instant cache \u00b7 ${timingText}`
+    : `Answered in ${timingText}`;
+  footer.appendChild(right);
   article.appendChild(footer);
 
   spotlightStage.appendChild(article);

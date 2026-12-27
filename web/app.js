@@ -30,12 +30,36 @@ const lightboxCaption = document.getElementById("lightbox-caption");
 const lightboxOpenRaw = document.getElementById("lightbox-open-raw");
 const lightboxClose = document.getElementById("lightbox-close");
 
+const openBoardBtn = document.getElementById("open-board-btn");
+const boardModal = document.getElementById("board-modal");
+const boardCloseBtn = document.getElementById("board-close-btn");
+const boardForm = document.getElementById("board-form");
+const boardNameEl = document.getElementById("board-name");
+const boardContactEl = document.getElementById("board-contact");
+const boardMessageEl = document.getElementById("board-message");
+const boardWebsiteEl = document.getElementById("board-website");
+const boardPrivateEl = document.getElementById("board-private");
+const boardSubmitBtn = document.getElementById("board-submit-btn");
+const boardStatusMsg = document.getElementById("board-status-msg");
+const publicNotesCountEl = document.getElementById("public-notes-count");
+const publicNotesListEl = document.getElementById("public-notes-list");
+
+const ownerToggleBtn = document.getElementById("owner-toggle-btn");
+const ownerPanel = document.getElementById("owner-panel");
+const ownerLoginForm = document.getElementById("owner-login-form");
+const ownerTokenInput = document.getElementById("owner-token-input");
+const ownerLogoutBtn = document.getElementById("owner-logout-btn");
+const ownerErrorEl = document.getElementById("owner-error");
+const ownerCountsEl = document.getElementById("owner-counts");
+const ownerNotesListEl = document.getElementById("owner-notes-list");
+
 let sessionId = null;
 let maxChars = 800;
 let maxTurns = 12;
 let inFlight = false;
 let historyItems = [];
 let activeHistoryIdx = -1;
+let ownerToken = sessionStorage.getItem("ask_jack_admin_token") || "";
 
 /* ---------- Safe Inline Markdown Renderer (no raw ** or unsafe HTML) ---------- */
 
@@ -464,6 +488,19 @@ function renderSpotlightItem(item) {
     article.appendChild(ul);
   }
 
+  // 6b. Optional Spotlight action button (e.g., Open Message Board from Contact or Off-topic card)
+  if (cardData.action && cardData.action.type === "open_board") {
+    const actionRow = document.createElement("div");
+    actionRow.className = "spotlight-action-row";
+    const actionBtn = document.createElement("button");
+    actionBtn.type = "button";
+    actionBtn.className = "spotlight-action-btn";
+    actionBtn.textContent = cardData.action.label || "Open Message Board";
+    actionBtn.addEventListener("click", () => openBoardModal());
+    actionRow.appendChild(actionBtn);
+    article.appendChild(actionRow);
+  }
+
   // 7. Progressive-disclosure drawer: Details & caveats
   if (cardData.details && cardData.details.trim()) {
     const detailsEl = document.createElement("details");
@@ -569,6 +606,235 @@ function renderSpotlightItem(item) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+/* ---------- Moderated Public Message Board & Owner Review ---------- */
+
+function formatNoteDate(isoString) {
+  try {
+    const d = new Date(isoString);
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  } catch {
+    return isoString || "";
+  }
+}
+
+function renderPublicNotes(messages) {
+  publicNotesCountEl.textContent = String(messages.length);
+  publicNotesListEl.innerHTML = "";
+
+  if (!messages.length) {
+    const empty = document.createElement("p");
+    empty.className = "note-empty";
+    empty.textContent = "No approved public notes yet. Leave the first one above!";
+    publicNotesListEl.appendChild(empty);
+    return;
+  }
+
+  for (const item of messages) {
+    const card = document.createElement("article");
+    card.className = "note-card";
+
+    const head = document.createElement("div");
+    head.className = "note-card-head";
+
+    const author = document.createElement("span");
+    author.className = "note-author";
+    author.textContent = item.name;
+
+    const date = document.createElement("span");
+    date.className = "note-date";
+    date.textContent = formatNoteDate(item.created_at);
+
+    head.appendChild(author);
+    head.appendChild(date);
+
+    const body = document.createElement("p");
+    body.className = "note-body";
+    body.textContent = item.message;
+
+    card.appendChild(head);
+    card.appendChild(body);
+    publicNotesListEl.appendChild(card);
+  }
+}
+
+async function loadPublicNotes() {
+  try {
+    const res = await fetch("/api/messages");
+    const data = await res.json();
+    renderPublicNotes(data.messages || []);
+  } catch {
+    publicNotesListEl.innerHTML = "";
+    const err = document.createElement("p");
+    err.className = "note-empty";
+    err.textContent = "Could not load Message Board right now.";
+    publicNotesListEl.appendChild(err);
+  }
+}
+
+function renderOwnerNotes(data) {
+  const counts = data.counts || {};
+  ownerCountsEl.innerHTML = "";
+  const badges = [
+    `Pending: ${counts.pending || 0}`,
+    `Approved: ${counts.approved || 0}`,
+    `Private: ${counts.private || 0}`,
+    `Hidden: ${counts.hidden || 0}`,
+  ];
+  for (const text of badges) {
+    const chip = document.createElement("span");
+    chip.className = "meta-chip";
+    chip.textContent = text;
+    ownerCountsEl.appendChild(chip);
+  }
+  ownerCountsEl.classList.remove("hidden");
+
+  const items = data.messages || [];
+  ownerNotesListEl.innerHTML = "";
+  if (!items.length) {
+    const empty = document.createElement("p");
+    empty.className = "note-empty";
+    empty.textContent = "No notes submitted yet.";
+    ownerNotesListEl.appendChild(empty);
+    return;
+  }
+
+  for (const item of items) {
+    const card = document.createElement("article");
+    card.className = "note-card";
+
+    const head = document.createElement("div");
+    head.className = "note-card-head";
+
+    const author = document.createElement("span");
+    author.className = "note-author";
+    author.textContent = `${item.name} (${item.is_private ? "private" : item.status})`;
+
+    const date = document.createElement("span");
+    date.className = "note-date";
+    date.textContent = formatNoteDate(item.created_at);
+
+    head.appendChild(author);
+    head.appendChild(date);
+
+    const body = document.createElement("p");
+    body.className = "note-body";
+    body.textContent = item.message;
+
+    const meta = document.createElement("div");
+    meta.className = "note-admin-meta";
+
+    const contactLine = document.createElement("span");
+    contactLine.textContent = item.contact
+      ? `Private reply contact: ${item.contact}`
+      : "No reply contact left.";
+    meta.appendChild(contactLine);
+
+    const actions = document.createElement("div");
+    actions.className = "note-admin-actions";
+
+    if (!item.is_private && item.status !== "approved") {
+      const approveBtn = document.createElement("button");
+      approveBtn.type = "button";
+      approveBtn.className = "admin-action-btn admin-action-approve";
+      approveBtn.textContent = "Approve public";
+      approveBtn.addEventListener("click", () => updateMessageStatus(item.id, "approved"));
+      actions.appendChild(approveBtn);
+    }
+
+    if (item.status !== "hidden") {
+      const hideBtn = document.createElement("button");
+      hideBtn.type = "button";
+      hideBtn.className = "admin-action-btn";
+      hideBtn.textContent = "Hide";
+      hideBtn.addEventListener("click", () => updateMessageStatus(item.id, "hidden"));
+      actions.appendChild(hideBtn);
+    }
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "admin-action-btn admin-action-delete";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", () => deleteMessage(item.id));
+    actions.appendChild(delBtn);
+
+    meta.appendChild(actions);
+    card.appendChild(head);
+    card.appendChild(body);
+    card.appendChild(meta);
+    ownerNotesListEl.appendChild(card);
+  }
+}
+
+async function loadOwnerNotes() {
+  ownerErrorEl.textContent = "";
+  if (!ownerToken) return;
+  try {
+    const res = await fetch("/api/admin/messages", {
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      ownerErrorEl.textContent = data.detail || `Auth failed (${res.status})`;
+      if (res.status === 401 || res.status === 403) {
+        ownerToken = "";
+        sessionStorage.removeItem("ask_jack_admin_token");
+        ownerLogoutBtn.classList.add("hidden");
+        ownerCountsEl.classList.add("hidden");
+        ownerNotesListEl.innerHTML = "";
+      }
+      return;
+    }
+    ownerLogoutBtn.classList.remove("hidden");
+    renderOwnerNotes(data);
+  } catch (err) {
+    ownerErrorEl.textContent = `Could not load owner inbox: ${err.message}`;
+  }
+}
+
+async function updateMessageStatus(id, status) {
+  if (!ownerToken) return;
+  const res = await fetch(`/api/admin/messages/${encodeURIComponent(id)}/status`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${ownerToken}`,
+    },
+    body: JSON.stringify({ status }),
+  });
+  if (res.ok) {
+    await Promise.all([loadPublicNotes(), loadOwnerNotes()]);
+  }
+}
+
+async function deleteMessage(id) {
+  if (!ownerToken) return;
+  const res = await fetch(`/api/admin/messages/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  if (res.ok) {
+    await Promise.all([loadPublicNotes(), loadOwnerNotes()]);
+  }
+}
+
+function openBoardModal({ openOwner = false } = {}) {
+  closeComposer();
+  boardStatusMsg.textContent = "";
+  boardStatusMsg.classList.remove("is-error");
+  boardModal.classList.remove("hidden");
+  loadPublicNotes();
+  if (openOwner || ownerToken) {
+    ownerPanel.classList.remove("hidden");
+    if (ownerToken) {
+      loadOwnerNotes();
+    }
+  }
+}
+
+function closeBoardModal() {
+  boardModal.classList.add("hidden");
+}
+
 /* ---------- Submitting a Question ---------- */
 
 async function submitQuestion(rawMessage) {
@@ -630,6 +896,78 @@ composerBackdrop.addEventListener("click", closeComposer);
 brandHomeBtn.addEventListener("click", showHomeView);
 backToCardsBtn.addEventListener("click", showHomeView);
 
+openBoardBtn.addEventListener("click", () => openBoardModal());
+boardCloseBtn.addEventListener("click", closeBoardModal);
+boardModal.addEventListener("click", (e) => {
+  if (e.target === boardModal) closeBoardModal();
+});
+
+boardForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  boardStatusMsg.textContent = "";
+  boardStatusMsg.classList.remove("is-error");
+  boardSubmitBtn.disabled = true;
+
+  try {
+    const res = await fetch("/api/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: boardNameEl.value.trim(),
+        contact: boardContactEl.value.trim(),
+        message: boardMessageEl.value.trim(),
+        is_private: boardPrivateEl.checked,
+        website: boardWebsiteEl.value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      boardStatusMsg.textContent = data.detail || `Could not save note (${res.status})`;
+      boardStatusMsg.classList.add("is-error");
+      return;
+    }
+    boardStatusMsg.textContent = data.notice || "Saved for Russell's review!";
+    boardNameEl.value = "";
+    boardContactEl.value = "";
+    boardMessageEl.value = "";
+    boardPrivateEl.checked = false;
+    if (ownerToken) {
+      loadOwnerNotes();
+    }
+  } catch (err) {
+    boardStatusMsg.textContent = `Network error: ${err.message}`;
+    boardStatusMsg.classList.add("is-error");
+  } finally {
+    boardSubmitBtn.disabled = false;
+  }
+});
+
+ownerToggleBtn.addEventListener("click", () => {
+  ownerPanel.classList.toggle("hidden");
+  if (!ownerPanel.classList.contains("hidden") && ownerToken) {
+    loadOwnerNotes();
+  }
+});
+
+ownerLoginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const candidate = ownerTokenInput.value.trim();
+  if (!candidate) return;
+  ownerToken = candidate;
+  sessionStorage.setItem("ask_jack_admin_token", ownerToken);
+  ownerTokenInput.value = "";
+  await loadOwnerNotes();
+});
+
+ownerLogoutBtn.addEventListener("click", () => {
+  ownerToken = "";
+  sessionStorage.removeItem("ask_jack_admin_token");
+  ownerLogoutBtn.classList.add("hidden");
+  ownerCountsEl.classList.add("hidden");
+  ownerNotesListEl.innerHTML = "";
+  ownerErrorEl.textContent = "";
+});
+
 prevCardBtn.addEventListener("click", () => {
   if (activeHistoryIdx > 0) {
     activeHistoryIdx -= 1;
@@ -669,6 +1007,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (!lightbox.classList.contains("hidden")) {
       closeLightbox();
+    } else if (!boardModal.classList.contains("hidden")) {
+      closeBoardModal();
     } else if (!composerSheet.classList.contains("hidden")) {
       closeComposer();
     }
@@ -690,11 +1030,15 @@ async function init() {
     setGlobalError(`Could not load project cards: ${err.message}`);
   }
 
-  // Support ?q=... links from GitHub README by opening the composer prefilled (never auto-sending)
+  // Support ?q=..., ?board=1, and ?admin=1 URL links (never auto-sending LLM prompts)
   const params = new URLSearchParams(window.location.search);
   const prefill = (params.get("q") || "").trim();
   if (prefill) {
     openComposer({ prefill, showHint: true });
+  } else if (params.get("admin") === "1") {
+    openBoardModal({ openOwner: true });
+  } else if (params.get("board") === "1") {
+    openBoardModal();
   }
   updateCharCount();
 }

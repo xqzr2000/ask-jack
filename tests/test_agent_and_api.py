@@ -149,11 +149,12 @@ def test_api_routes_assets_prefill_and_budget_kill_switch():
     # 4. Over-length input rejected cleanly
     assert client.post("/api/chat", json={"message": "x" * 121}).status_code == 400
 
-    # 5. Valid Mario question calls get_project_info and returns a structured spotlight card
+    # 5. Valid Mario question uses single-pass preload and returns a structured spotlight card
     r_chat = client.post("/api/chat", json={"message": "Tell me about Mario Ops"})
     assert r_chat.status_code == 200
     body = r_chat.json()
-    assert "get_project_info" in body["tools_used"]
+    assert any("get_project_info" in t for t in body["tools_used"])
+    assert body["cached"] is False
     assert 1 <= len(body["assets"]) <= 2
     assert body["card"]["project_slug"] == "mario-ops"
     assert body["card"]["repo_url"] == "https://github.com/xqzr2000/Mario_Ops"
@@ -184,6 +185,118 @@ def test_api_routes_assets_prefill_and_budget_kill_switch():
     assert paused_body["provider"] == "static"
     assert "Mario Ops" in paused_body["reply"]
     assert paused_body["card"]["metrics"][0]["value"] == "Static summary"
+
+
+def test_reasoning_effort_defaults_and_env_overrides(monkeypatch):
+    from ask_jack.llm import OpenAICompatLLM
+
+    assert PROVIDERS["zai"].default_reasoning_effort == "low"
+    assert PROVIDERS["gemini"].default_reasoning_effort == "none"
+
+    monkeypatch.delenv("ASK_JACK_REASONING_EFFORT", raising=False)
+    monkeypatch.setenv("ASK_JACK_PROVIDER", "zai")
+    monkeypatch.setenv("ZAI_API_KEY", "test-zai-key")
+    llm_zai = build_llm_from_env()
+    assert isinstance(llm_zai, OpenAICompatLLM)
+    zai_payload = llm_zai.build_payload(
+        [{"role": "user", "content": "hi"}], ModelSettings(model=llm_zai.default_model)
+    )
+    assert zai_payload["reasoning_effort"] == "low"
+
+    monkeypatch.setenv("ASK_JACK_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    llm_gemini = build_llm_from_env()
+    assert isinstance(llm_gemini, OpenAICompatLLM)
+    gemini_payload = llm_gemini.build_payload(
+        [{"role": "user", "content": "hi"}], ModelSettings(model=llm_gemini.default_model)
+    )
+    assert gemini_payload["reasoning_effort"] == "none"
+
+    monkeypatch.setenv("ASK_JACK_REASONING_EFFORT", "default")
+    llm_default = build_llm_from_env()
+    assert isinstance(llm_default, OpenAICompatLLM)
+    default_payload = llm_default.build_payload(
+        [{"role": "user", "content": "hi"}], ModelSettings(model=llm_default.default_model)
+    )
+    assert "reasoning_effort" not in default_payload
+
+
+async def test_single_pass_preload_answers_mario_in_one_llm_call():
+    scripted = ScriptedLLM(
+        [
+            LLMResponse(
+                message={
+                    "role": "assistant",
+                    "content": (
+                        '{"project_slug": "mario-ops", "headline": "Astra cleared 5 of 9 games.", '
+                        '"metrics": [{"label": "Astra", "value": "5 of 9"}], '
+                        '"bullets": ["Notes did not add a measurable gain."], '
+                        '"details": "3 games per arm.", "asset_files": ["comparison.png"], '
+                        '"follow_ups": ["Cost per game?"]}'
+                    ),
+                },
+                usage=Usage(prompt_tokens=400, completion_tokens=120, total_tokens=520),
+            )
+        ]
+    )
+    lib = PortfolioLibrary(DEFAULT_INFO_DIR)
+    agent = AskJackAgent(llm=scripted, library=lib)
+    res = await agent.run_turn("Walk me through Mario Ops: what was the main finding?")
+    assert scripted.calls == 1
+    assert res.steps == 1
+    assert "get_project_info (fast)" in res.tools_used
+    assert len(res.assets) == 6
+
+
+def test_response_cache_serves_instant_repeat_reads_without_extra_llm_calls():
+    from ask_jack.cache import is_cacheable_question
+
+    scripted = ScriptedLLM(
+        [
+            LLMResponse(
+                message={
+                    "role": "assistant",
+                    "content": (
+                        '{"project_slug": "mario-ops", "headline": "The model mattered; notes did not.", '
+                        '"metrics": [{"label": "Astra flags", "value": "5 of 9"}], '
+                        '"bullets": ["Astra cleared 5 of 9 games across harness variants."], '
+                        '"details": "Small sample caveat.", "asset_files": ["comparison.png"], '
+                        '"follow_ups": ["Why can Double DQN play live?"]}'
+                    ),
+                },
+                usage=Usage(prompt_tokens=300, completion_tokens=100, total_tokens=400, estimated_cost_usd=0.001),
+            )
+        ]
+    )
+    lib = PortfolioLibrary(DEFAULT_INFO_DIR)
+    assert is_cacheable_question("Why?", turns_used=1, library=lib) is False
+    assert is_cacheable_question("Tell me more about that", turns_used=1, library=lib) is False
+    assert is_cacheable_question("Did the in-game notes actually help Astra reach the flag?", turns_used=2, library=lib) is True
+
+    app = create_app(llm=scripted, library=lib)
+    client = TestClient(app)
+
+    q = "Walk me through Mario Ops: what was the main finding?"
+    r1 = client.post("/api/chat", json={"message": q})
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["cached"] is False
+    assert d1["turns_used"] == 1
+    assert scripted.calls == 1
+
+    # Ask again (with extra whitespace and different case) -> instant zero-token cache hit
+    r2 = client.post("/api/chat", json={"message": "  walk me through mario ops: what was the main finding?  "})
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["cached"] is True
+    assert d2["stop_reason"] == "cache_hit"
+    assert d2["turns_used"] == 0
+    assert d2["card"]["headline"] == d1["card"]["headline"]
+    assert scripted.calls == 1
+
+    health = client.get("/healthz").json()
+    assert health["cache"]["entries"] == 1
+    assert health["cache"]["hits"] == 1
 
 
 def test_parse_answer_card_filters_unverified_assets_and_handles_plain_fallback():

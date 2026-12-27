@@ -119,6 +119,28 @@ class AskJackAgent(BaseAgent):
     def ungrounded_claims(self, reply: str, sources: str) -> list[str]:
         return find_ungrounded_claims(reply, sources)
 
+    def preload_turn(
+        self, user_message: str
+    ) -> tuple[str, list[dict[str, str]], list[str], bool]:
+        matched = self.library.match_projects_in_text(user_message)
+        if not matched:
+            return ("", [], [], False)
+
+        blocks: list[str] = [
+            (
+                "Pre-loaded verified project record(s) for this turn. Answer directly in one step "
+                "as the required JSON object without calling `get_project_info` again for these slug(s):"
+            )
+        ]
+        all_assets: list[dict[str, str]] = []
+        for brief in matched[:2]:
+            formatted, assets = self.library.format_brief_for_llm(brief)
+            blocks.append(formatted)
+            all_assets.extend(assets)
+
+        covers_all = len(matched) >= len(self.library.projects)
+        return ("\n\n---\n\n".join(blocks), all_assets, ["get_project_info (fast)"], covers_all)
+
     def get_tools(self) -> list[Tool]:
         def list_projects() -> ToolResult:
             summaries = self.library.list_summaries()
@@ -137,18 +159,7 @@ class AskJackAgent(BaseAgent):
             if brief is None:
                 valid = ", ".join(sorted(self.library.projects))
                 raise ToolError(f"Unknown project slug {slug!r}. Available: {valid}")
-            asset_dicts = [
-                {"file": a.file, "caption": a.caption, "url": a.url} for a in brief.assets
-            ]
-            asset_lines = "\n".join(f"- {a.file}: {a.caption}" for a in brief.assets)
-            output = (
-                f"Project: {brief.title} (slug: {brief.slug})\n"
-                f"Status: {brief.status} ({brief.completed_date})\n"
-                f"Repository: {brief.repo_url}\n"
-                f"Summary: {brief.one_liner}\n\n"
-                f"{brief.body}\n\n"
-                f"Verified visual assets:\n{asset_lines}"
-            )
+            output, asset_dicts = self.library.format_brief_for_llm(brief)
             return ToolResult(output=output, assets=asset_dicts)
 
         def search_portfolio(query: str) -> ToolResult:

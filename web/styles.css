@@ -889,8 +889,17 @@ body {
   color: var(--ink-soft);
   display: flex;
   justify-content: space-between;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.cache-pill {
+  color: var(--accent);
+  background: var(--accent-wash);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
 }
 
 /* Thinking / Loading Spotlight Card */

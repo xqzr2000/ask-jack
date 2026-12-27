@@ -55,6 +55,12 @@ class BaseAgent:
         """Optional hook returning unsupported claims (percentages/filenames) to check."""
         return []
 
+    def preload_turn(
+        self, user_message: str
+    ) -> tuple[str, list[dict[str, str]], list[str], bool]:
+        """Optional hook returning (extra_system_context, assets, tool_labels, skip_tools)."""
+        return ("", [], [], False)
+
     async def run_turn(self, user_message: str) -> TurnResult:
         quick = self.reply_without_model(user_message)
         if quick is not None:
@@ -68,17 +74,31 @@ class BaseAgent:
             )
 
         self.history.append({"role": "user", "content": user_message})
-        tool_schemas = [t.openai_schema() for t in self._tools.values()] or None
+        extra_context, preloaded_assets, preloaded_tools, skip_tools = self.preload_turn(
+            user_message
+        )
+        tool_schemas = None if skip_tools else ([t.openai_schema() for t in self._tools.values()] or None)
 
         turn_usage = Usage()
-        tools_used: list[str] = []
+        tools_used: list[str] = list(preloaded_tools)
         collected_assets: list[dict[str, str]] = []
         seen_asset_urls: set[str] = set()
+        for asset in preloaded_assets:
+            url = asset.get("url", "")
+            if url and url not in seen_asset_urls:
+                seen_asset_urls.add(url)
+                collected_assets.append(asset)
+
         sources_chunks: list[str] = [user_message]
+        if extra_context:
+            sources_chunks.append(extra_context)
         grounding_retried = False
 
+        base_system = self.system_prompt()
+        turn_system = f"{base_system}\n\n{extra_context}" if extra_context else base_system
+
         for step in range(1, self.max_steps + 1):
-            messages = [{"role": "system", "content": self.system_prompt()}, *self.history]
+            messages = [{"role": "system", "content": turn_system}, *self.history]
             response = await self.llm.chat(messages, self.settings, tools=tool_schemas)
             turn_usage.add(response.usage)
             self.total_usage.add(response.usage)

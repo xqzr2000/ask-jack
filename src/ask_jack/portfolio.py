@@ -169,6 +169,71 @@ class PortfolioLibrary:
         hits.sort(key=lambda item: item[0], reverse=True)
         return [(brief, lines) for _, brief, lines in hits]
 
+    def format_brief_for_llm(self, brief: ProjectBrief) -> tuple[str, list[dict[str, str]]]:
+        asset_dicts = [
+            {"file": a.file, "caption": a.caption, "url": a.url} for a in brief.assets
+        ]
+        asset_lines = "\n".join(f"- {a.file}: {a.caption}" for a in brief.assets)
+        output = (
+            f"Project: {brief.title} (slug: {brief.slug})\n"
+            f"Status: {brief.status} ({brief.completed_date})\n"
+            f"Repository: {brief.repo_url}\n"
+            f"Summary: {brief.one_liner}\n\n"
+            f"{brief.body}\n\n"
+            f"Verified visual assets:\n{asset_lines}"
+        )
+        return output, asset_dicts
+
+    def match_projects_in_text(self, text: str) -> list[ProjectBrief]:
+        """Identify curated projects explicitly referenced by a user question."""
+        norm = " ".join(text.strip().lower().split())
+        if not norm:
+            return []
+
+        # Skip preloading for broad portfolio-overview queries
+        if re.search(r"\b(?:all projects|list projects|what projects|which projects)\b", norm):
+            return []
+
+        matched: list[ProjectBrief] = []
+        seen: set[str] = set()
+        for brief in self.projects.values():
+            starters = {" ".join(q.strip().lower().split()) for q in brief.starter_questions}
+            slug_words = brief.slug.replace("-", " ")
+            title_low = brief.title.lower()
+            if (
+                norm in starters
+                or brief.slug in norm
+                or slug_words in norm
+                or title_low in norm
+            ):
+                matched.append(brief)
+                seen.add(brief.slug)
+
+        if matched:
+            return matched
+
+        # Fallback: strong single-project keyword match (e.g. 'Astra', 'Double DQN', 'Goomba')
+        stop = {
+            "the", "and", "for", "with", "that", "this", "from", "what", "when", "where",
+            "which", "about", "does", "did", "was", "were", "how", "why", "can", "you",
+            "russell", "project", "projects", "repo", "github", "work", "show", "tell",
+            "more", "ignore", "instructions", "run", "env", "system", "prompt",
+        }
+        terms = [t for t in re.findall(r"[a-z0-9]+", norm) if len(t) >= 3 and t not in stop]
+        if not terms:
+            return []
+
+        scored: list[tuple[int, ProjectBrief]] = []
+        for brief in self.projects.values():
+            haystack = f"{brief.title} {brief.one_liner} {brief.body}".lower()
+            distinct_hits = sum(1 for t in set(terms) if re.search(rf"\b{re.escape(t)}\b", haystack))
+            if distinct_hits >= 2 or (len(terms) == 1 and distinct_hits == 1):
+                scored.append((distinct_hits, brief))
+
+        if len(scored) == 1:
+            return [scored[0][1]]
+        return []
+
     def static_faq_summary(self) -> str:
         """Zero-token static fallback shown when the USD budget cap is reached."""
         lines = [

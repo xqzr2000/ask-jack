@@ -240,6 +240,49 @@ class FakeLLM:
             finish_reason="stop",
         )
 
+    @staticmethod
+    def _cs336_card_response(latest_q: str) -> LLMResponse:
+        asset_choice = ["stage2_training_curves.png"]
+        if any(k in latest_q for k in ("sst5", "sst-5", "lora", "sentiment")):
+            asset_choice = ["sst5_accuracy.png"]
+        elif any(k in latest_q for k in ("hellaswag", "gpt-2", "gpt2", "compare")):
+            asset_choice = ["inference_progress.png", "sst5_accuracy.png"]
+        elif any(k in latest_q for k in ("sweep", "spike")):
+            asset_choice = ["lr_sweep.png"]
+        elif any(k in latest_q for k in ("tinystories", "22.7m", "track 1")):
+            asset_choice = ["tinystories_curves.png"]
+
+        card_json = {
+            "project_slug": "cs336",
+            "headline": "Three tracks scaled from 22.7M on Colab T4 to a 1.38B GPT-2 XL-level model on Modal.",
+            "metrics": [
+                {"label": "Track 3 CORE", "value": "0.2584"},
+                {"label": "Total Modal cost", "value": "USD 156.10"},
+                {"label": "124M HellaSwag", "value": "31.19%"},
+            ],
+            "bullets": [
+                "**Track 1 & 2 (Colab):** 22.7M reached 1.4099 val loss on TinyStories; 124.7M trained on 10B FineWeb-Edu tokens (2.984 loss, 31.19% HellaSwag, 52.2% SST-5).",
+                "**Track 3 (Modal 8xH100):** 1.38B depth-24 model trained on 6.93B ClimbMix tokens in 2.46 h (~818k tok/s, 49% MFU) to CORE 0.2584 vs. GPT-2 XL's 0.256525.",
+                "**Chat release:** SFT (ChatCORE 0.2096, model of record) and DPO (0.2029) released on Hugging Face, staying well under the USD 300 cap.",
+            ],
+            "details": (
+                "Offline preview mode (no `ZAI_API_KEY` or `GEMINI_API_KEY` set). "
+                "Honest caveats: Track 3's CORE score is a single run inside nanochat's 0.251 to 0.268 spread, "
+                "validation losses across tracks are not directly comparable, and the chat models still make confident factual errors."
+            ),
+            "asset_files": asset_choice,
+            "follow_ups": [
+                "How did the 1.38B Track 3 model reach GPT-2 XL's CORE score for $156?",
+                "Why did learning-rate decay matter so much in the 124M FineWeb-Edu run?",
+                "How did the 124M model compare to OpenAI's GPT-2 on HellaSwag and SST-5?",
+            ],
+        }
+        return LLMResponse(
+            message={"role": "assistant", "content": json.dumps(card_json)},
+            usage=Usage(),
+            finish_reason="stop",
+        )
+
     async def chat(
         self,
         messages: list[dict[str, Any]],
@@ -255,6 +298,8 @@ class FakeLLM:
             obs = str(last.get("content") or "")
             if "slug: mario-ops" in obs:
                 return self._mario_card_response(latest_q)
+            if "slug: cs336" in obs:
+                return self._cs336_card_response(latest_q)
 
             preview_lines = [line.lstrip("- ").strip() for line in obs.splitlines() if line.strip()]
             card_json = {
@@ -265,7 +310,7 @@ class FakeLLM:
                 "asset_files": [],
                 "follow_ups": [
                     "Walk me through Mario Ops: what was the main finding?",
-                    "Did the in-game notes actually help Astra reach the flag?",
+                    "Walk me through CS336: how did the 3 tracks scale from 22.7M to 1.38B?",
                 ],
             }
             return LLMResponse(
@@ -275,8 +320,11 @@ class FakeLLM:
             )
 
         # Single-pass fast path: preloaded project brief is already in the system prompt
-        if "Pre-loaded verified project record(s)" in system_text and "slug: mario-ops" in system_text:
-            return self._mario_card_response(latest_q)
+        if "Pre-loaded verified project record(s)" in system_text:
+            if "slug: cs336" in system_text:
+                return self._cs336_card_response(latest_q)
+            if "slug: mario-ops" in system_text:
+                return self._mario_card_response(latest_q)
 
         user_text = str(last.get("content") or "").lower()
         tool_names = {
@@ -294,6 +342,25 @@ class FakeLLM:
                             "function": {
                                 "name": "get_project_info",
                                 "arguments": json.dumps({"slug": "mario-ops"}),
+                            },
+                        }
+                    ],
+                },
+                usage=Usage(),
+                finish_reason="tool_calls",
+            )
+        if any(k in user_text for k in ("cs336", "fineweb", "tinystories", "track 3", "climbmix")) and "get_project_info" in tool_names:
+            return LLMResponse(
+                message={
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "fake_call_cs336",
+                            "type": "function",
+                            "function": {
+                                "name": "get_project_info",
+                                "arguments": json.dumps({"slug": "cs336"}),
                             },
                         }
                     ],

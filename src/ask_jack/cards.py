@@ -113,6 +113,11 @@ def _pick_default_spotlight_assets(
         "astra-notes-on.png": ("notes", "enabled", "on"),
         "astra-notes-off.png": ("disabled", "off", "without", "ablation"),
         "comparison.png": ("main", "finding", "compare", "comparison", "overview", "walk"),
+        "stage2_training_curves.png": ("decay", "wsd", "stage", "124m", "10b", "fineweb", "curves", "scale", "tracks", "walk"),
+        "inference_progress.png": ("hellaswag", "gpt2", "gpt", "checkpoint", "compare", "factual", "probes"),
+        "sst5_accuracy.png": ("sst5", "sst", "lora", "sentiment", "finetune", "finetuning", "probe"),
+        "lr_sweep.png": ("sweep", "learning", "rate", "lr", "spike", "stability"),
+        "tinystories_curves.png": ("tinystories", "story", "stories", "22m", "track", "t4"),
     }
 
     best_score = -1

@@ -166,9 +166,14 @@ function renderHome(projects) {
   floatingCardsEl.innerHTML = "";
   projectShelfEl.innerHTML = "";
 
-  for (const proj of projects) {
-    const questions = proj.starter_questions || [];
-    questions.forEach((question, idx) => {
+  // Round-robin starter cards across projects so visitors see every showcased repo above the fold
+  const maxStarters = Math.max(0, ...projects.map((p) => (p.starter_questions || []).length));
+  for (let idx = 0; idx < maxStarters; idx += 1) {
+    for (const proj of projects) {
+      const questions = proj.starter_questions || [];
+      if (idx >= questions.length) continue;
+      const question = questions[idx];
+
       const card = document.createElement("button");
       card.type = "button";
       card.className = "starter-card";
@@ -208,8 +213,10 @@ function renderHome(projects) {
       });
 
       floatingCardsEl.appendChild(card);
-    });
+    }
+  }
 
+  for (const proj of projects) {
     const repoCard = document.createElement("article");
     repoCard.className = "repo-card";
 

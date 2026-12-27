@@ -136,15 +136,18 @@ def test_api_routes_assets_prefill_and_budget_kill_switch():
     # 2. Health and project listing
     r_health = client.get("/healthz")
     assert r_health.status_code == 200
-    assert "mario-ops" in r_health.json()["projects_loaded"]
+    assert {"cs336", "mario-ops"}.issubset(set(r_health.json()["projects_loaded"]))
 
     r_proj = client.get("/api/projects")
     assert r_proj.status_code == 200
-    assert r_proj.json()["projects"][0]["slug"] == "mario-ops"
+    slugs = {p["slug"] for p in r_proj.json()["projects"]}
+    assert {"cs336", "mario-ops"}.issubset(slugs)
 
-    # 3. Serving valid asset works; traversal is 404
+    # 3. Serving valid assets works for both projects; traversal is 404
     assert client.get("/assets/mario-ops/comparison.png").status_code == 200
+    assert client.get("/assets/cs336/stage2_training_curves.png").status_code == 200
     assert client.get("/assets/mario-ops/not-real.png").status_code == 404
+    assert client.get("/assets/cs336/not-real.png").status_code == 404
 
     # 4. Over-length input rejected cleanly
     assert client.post("/api/chat", json={"message": "x" * 121}).status_code == 400

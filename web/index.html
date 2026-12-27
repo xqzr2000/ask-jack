@@ -33,6 +33,9 @@
         <div class="topbar-meta">
           <span id="provider-pill" class="meta-chip meta-chip-provider">Connecting...</span>
           <span id="turns-pill" class="meta-chip">0 / 12</span>
+          <button id="open-board-btn" type="button" class="meta-board-btn">
+            Message Board
+          </button>
           <a
             class="meta-link"
             href="https://github.com/xqzr2000"
@@ -151,7 +154,7 @@
           id="prompt-input"
           rows="2"
           maxlength="800"
-          placeholder="Ask about Mario Ops results, trade-offs, or how it was built..."
+          placeholder="Ask about Mario Ops, CS336, or how to contact Russell..."
         ></textarea>
 
         <div class="composer-actions">
@@ -162,6 +165,101 @@
           </button>
         </div>
       </form>
+    </div>
+
+    <!-- Moderated Public Message Board & Owner Review Modal -->
+    <div id="board-modal" class="board-modal hidden" role="dialog" aria-modal="true" aria-labelledby="board-title">
+      <div class="board-dialog">
+        <div class="board-header">
+          <div>
+            <h2 id="board-title">Message Board</h2>
+            <p class="board-subtitle">
+              Leave a note for Russell. New public notes appear after Russell approves them.
+            </p>
+          </div>
+          <button id="board-close-btn" type="button" class="close-btn" aria-label="Close Message Board">
+            &#215;
+          </button>
+        </div>
+
+        <div class="board-scroll">
+          <form id="board-form" class="board-form">
+            <div class="board-field-row">
+              <div class="board-field">
+                <label for="board-name">Your name</label>
+                <input id="board-name" type="text" maxlength="60" required placeholder="Alex" />
+              </div>
+              <div class="board-field">
+                <label for="board-contact">Reply email or handle (optional, kept private)</label>
+                <input
+                  id="board-contact"
+                  type="text"
+                  maxlength="120"
+                  placeholder="you@example.com or @github"
+                />
+              </div>
+            </div>
+
+            <div class="board-field">
+              <label for="board-message">Message</label>
+              <textarea
+                id="board-message"
+                rows="3"
+                maxlength="500"
+                required
+                placeholder="Say hi, share feedback on a project, or leave a note for Russell..."
+              ></textarea>
+            </div>
+
+            <!-- Anti-bot honeypot field (kept hidden from real visitors) -->
+            <div class="hp-field" aria-hidden="true">
+              <label for="board-website">Website</label>
+              <input id="board-website" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+
+            <label class="board-checkbox">
+              <input id="board-private" type="checkbox" />
+              <span>Keep this note private for Russell only (do not publish on the public board)</span>
+            </label>
+
+            <div class="board-form-footer">
+              <span id="board-status-msg" class="board-status-msg" role="status"></span>
+              <button id="board-submit-btn" type="submit" class="send-btn">Post note</button>
+            </div>
+          </form>
+
+          <section class="board-list-section" aria-label="Approved public messages">
+            <div class="board-section-head">
+              <h3>Approved notes</h3>
+              <span id="public-notes-count" class="meta-chip">0</span>
+            </div>
+            <div id="public-notes-list" class="notes-list"></div>
+          </section>
+
+          <section class="owner-section">
+            <button id="owner-toggle-btn" type="button" class="owner-toggle-btn">
+              Owner review
+            </button>
+
+            <div id="owner-panel" class="owner-panel hidden">
+              <form id="owner-login-form" class="owner-login-form">
+                <label for="owner-token-input" class="sr-only">Owner moderation token</label>
+                <input
+                  id="owner-token-input"
+                  type="password"
+                  placeholder="Enter ASK_JACK_ADMIN_TOKEN"
+                  autocomplete="off"
+                />
+                <button type="submit" class="nav-pill-btn">Unlock</button>
+                <button id="owner-logout-btn" type="button" class="nav-pill-btn hidden">Lock</button>
+              </form>
+              <p id="owner-error" class="composer-error" role="alert"></p>
+              <div id="owner-counts" class="owner-counts hidden"></div>
+              <div id="owner-notes-list" class="notes-list"></div>
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
 
     <!-- Full-screen Lightbox for zooming into charts and screenshots (phone-friendly) -->

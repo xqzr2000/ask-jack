@@ -39,6 +39,7 @@ class AnswerCard:
     spotlight_assets: list[dict[str, str]] = field(default_factory=list)
     all_assets: list[dict[str, str]] = field(default_factory=list)
     follow_ups: list[str] = field(default_factory=list)
+    action: dict[str, str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -53,6 +54,7 @@ class AnswerCard:
             "spotlight_assets": list(self.spotlight_assets),
             "all_assets": list(self.all_assets),
             "follow_ups": list(self.follow_ups),
+            "action": dict(self.action) if self.action else None,
         }
 
     def to_plain_reply(self) -> str:
@@ -363,4 +365,51 @@ def build_static_budget_card(library: PortfolioLibrary) -> AnswerCard:
         bullets=bullets,
         details=library.static_faq_summary(),
         follow_ups=[],
+    )
+
+
+def build_off_topic_card(headline: str, library: PortfolioLibrary) -> AnswerCard:
+    """Zero-token baked reply for questions unrelated to curated info/ projects."""
+    count = len(library.projects)
+    bullets = [
+        f"**{b.title}**: {b.one_liner}" for b in list(library.projects.values())[:_MAX_BULLETS]
+    ]
+    if not bullets:
+        bullets = ["Ask me about Russell's public machine learning and data projects."]
+    return AnswerCard(
+        headline=headline,
+        metrics=[
+            CardMetric(label="Scope", value="Showcased repos only"),
+            CardMetric(label="Loaded", value=f"{count} {'project' if count == 1 else 'projects'}"),
+        ],
+        bullets=bullets,
+        details=(
+            "To keep Ask Jack fast, grounded, and inside its public token budget, Jack only "
+            "answers questions about the curated projects in this repo's `info/` folder. "
+            "Want to leave a note for Russell instead? Open the Message Board from the top bar."
+        ),
+        follow_ups=_default_follow_ups(None, library),
+        action={"type": "open_board", "label": "Leave a note on the Message Board"},
+    )
+
+
+def build_contact_card(library: PortfolioLibrary) -> AnswerCard:
+    """Zero-token spotlight card directing visitors to the moderated Message Board."""
+    return AnswerCard(
+        headline="Want to reach Russell? Leave a note on the Message Board.",
+        metrics=[
+            CardMetric(label="Moderation", value="Reviewed by Russell"),
+            CardMetric(label="Reply info", value="Kept private"),
+        ],
+        bullets=[
+            "Use the **Message Board** button below (or in the top bar) to leave a public guestbook note or a private message for Russell.",
+            "If you leave an email or GitHub handle so Russell can reply, it is **never shown publicly** on the board.",
+            "Every new note waits for Russell's approval before appearing publicly, and you can also check his public profile at [github.com/xqzr2000](https://github.com/xqzr2000).",
+        ],
+        details=(
+            "Russell checks the Message Board directly and approves public guestbook notes himself. "
+            "Ticking the private checkbox keeps the entire note visible only to Russell."
+        ),
+        follow_ups=_default_follow_ups(None, library),
+        action={"type": "open_board", "label": "Open Message Board"},
     )

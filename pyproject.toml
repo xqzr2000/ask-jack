@@ -1,7 +1,7 @@
 [project]
 name = "ask-jack"
-version = "0.1.0"
-description = "Public interactive portfolio showcase agent built on Russell's BaseAgent ReAct loop (Z.ai and Gemini API)."
+version = "0.4.0"
+description = "Public portfolio showcase site (static GitHub Pages cards and parked FastAPI/BaseAgent server)."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

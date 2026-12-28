@@ -15,7 +15,7 @@ from ask_jack.static_cards import CARD_WORDS, PROJECT_WORDS, build_static_bundle
 
 MATCH_JS = Path(__file__).resolve().parents[1] / "web" / "match.js"
 QUESTIONS = list(CARD_WORDS)
-FINDING, NOTES, DQN, AWS, TRACKS, TRACK3, DECAY, GPT2 = QUESTIONS
+BETTER, IMPROVE, FINDING, NOTES, DQN, AWS, TRACKS, TRACK3, DECAY, GPT2 = QUESTIONS
 
 RUNNER = """
 import { readFileSync } from "node:fs";
@@ -36,6 +36,9 @@ CASES = [
     ("what did you find in Mario?", "closest", [FINDING]),
     ("tell me about Mario", "closest", [FINDING]),
     ("tell me about cs336", "closest", [TRACKS]),
+    ("tell me about base agent", "closest", [BETTER]),
+    ("does Russell know SQL?", "closest", [BETTER]),
+    ("how did you improve the agent?", "closest", [IMPROVE]),
     ("did the notes help?", "closest", [NOTES]),
     ("How did Astra reach the flag?", "closest", [NOTES]),
     ("why is Astra so slow?", "closest", [DQN]),

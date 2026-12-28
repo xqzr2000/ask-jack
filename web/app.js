@@ -1222,7 +1222,7 @@ async function init() {
       staticBundle = await res.json();
       providerPill.textContent = "Static preview";
       turnsPill.classList.add("hidden");
-      inputEl.placeholder = "Ask about Mario Ops, CS336, or how to reach Russell...";
+      inputEl.placeholder = "Ask about BaseAgent, Mario Ops, CS336, or how to reach Russell...";
       prefillHint.append(" Or use your own words, and Jack will fetch his closest card.");
       renderHome(staticBundle.projects || []);
     } else {

@@ -8,7 +8,9 @@ Agents write most of the code in this repository; Russell owns the project direc
 
 - **Showcased projects in `info/`:**
   - [`mario-ops`](info/mario-ops/brief.md): Double DQN vs. zero-shot vision-language agents across 21 controlled Super Mario Bros. World 1-1 games (with 6 verified PNG/SVG visuals).
-  - *Next to add:* `cs336`, followed by `lab-data-pipeline`, `Russells_BaseAgent`, `YouTube-SideKick`, `russells-scout`, and `Qwen4-35B-A3B-Colab-A100`.
+  - [`cs336`](info/cs336/brief.md): three language models trained from random weights, 22.7M to 1.38B parameters.
+  - [`baseagent`](info/baseagent/brief.md): improving a data analysis agent step by step, then testing whether the gain was real.
+  - *Next to add:* `lab-data-pipeline`, `YouTube-SideKick`, `russells-scout`, and `Qwen4-35B-A3B-Colab-A100`.
 - **LLM providers (unified OpenAI-compatible Chat Completions client):**
   - **Z.ai** (`ZAI_API_KEY`, default `glm-5.3-flash`) for Codespaces testing.
   - **Google Gemini API** (`GEMINI_API_KEY`, default `gemini-2.5-flash`) for Google Cloud Run deployment.

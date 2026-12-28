@@ -1,3 +1,5 @@
+import { findCard } from "./match.js";
+
 const brandHomeBtn = document.getElementById("brand-home-btn");
 const providerPill = document.getElementById("provider-pill");
 const turnsPill = document.getElementById("turns-pill");
@@ -378,6 +380,17 @@ function renderSpotlightItem(item) {
   qBar.appendChild(qStrong);
   article.appendChild(qBar);
 
+  // Say so when the visitor's own words were matched to a ready-made card
+  if (payload.closest_question) {
+    const note = document.createElement("p");
+    note.className = "closest-note";
+    note.textContent = "Woof, here's the closest card I have: ";
+    const matched = document.createElement("strong");
+    matched.textContent = payload.closest_question;
+    note.appendChild(matched);
+    article.appendChild(note);
+  }
+
   // 2. Project header + direct GitHub repo CTA
   if (cardData.project_title || cardData.repo_url) {
     const headerRow = document.createElement("div");
@@ -562,7 +575,7 @@ function renderSpotlightItem(item) {
 
     const label = document.createElement("span");
     label.className = "followups-label";
-    label.textContent = "Keep exploring";
+    label.textContent = cardData.follow_ups_label || "Keep exploring";
 
     const row = document.createElement("div");
     row.className = "followups-row";
@@ -900,25 +913,28 @@ function closeBoardModal() {
 function resolveStaticPayload(rawMessage) {
   const norm = rawMessage.trim().toLowerCase().replace(/\s+/g, " ");
   const bundle = staticBundle || {};
-  const cards = bundle.cards || {};
+  const match = findCard(rawMessage, Object.values(bundle.cards || {}));
 
-  if (cards[norm]) {
-    return {
-      session_id: "static",
-      reply: cards[norm].headline || "",
-      card: cards[norm],
-      provider: "static",
-      model: "curated-showcase",
-      reasoning_effort: null,
-      stop_reason: "static_card",
-      tools_used: ["info/ brief"],
-      assets: cards[norm].spotlight_assets || [],
-      turns_used: 0,
-      max_turns: maxTurns,
-      budget_paused: false,
-      cached: true,
-      latency_ms: 1,
-    };
+  const cardPayload = (card, extra = {}) => ({
+    session_id: "static",
+    reply: card.headline || "",
+    card,
+    provider: "static",
+    model: "curated-showcase",
+    reasoning_effort: null,
+    stop_reason: "static_card",
+    tools_used: ["info/ brief"],
+    assets: card.spotlight_assets || [],
+    turns_used: 0,
+    max_turns: maxTurns,
+    budget_paused: false,
+    cached: true,
+    latency_ms: 1,
+    ...extra,
+  });
+
+  if (match.kind === "exact") {
+    return cardPayload(match.card);
   }
 
   const isId =
@@ -943,9 +959,29 @@ function resolveStaticPayload(rawMessage) {
     };
   }
 
-  const isContact = /\b(?:contact|reach|email|message|note|board|guestbook|github|talk to russell)\b/.test(
-    norm
-  );
+  // "How do I reach Russell?" is a contact question. "How did Astra reach the flag?" is not.
+  const asksContact =
+    /\b(?:contact|email|message|guestbook|(?:talk|write|speak) to (?:russell|him)|reach (?:out|russell|him)|leave (?:a |him a )?note)\b/.test(
+      norm
+    );
+
+  if (!asksContact && match.kind === "closest") {
+    return cardPayload(match.card, { stop_reason: "closest_card", closest_question: match.card.question });
+  }
+  if (!asksContact && match.kind === "choose") {
+    return cardPayload(
+      {
+        headline: "Woof, did you mean one of these?",
+        metrics: [],
+        bullets: [],
+        follow_ups: match.cards.map((c) => c.question),
+        follow_ups_label: "Pick one",
+      },
+      { stop_reason: "choose_card" }
+    );
+  }
+
+  const isContact = asksContact || /\b(?:reach|note|board|github)\b/.test(norm);
   if (isContact && bundle.contact_card) {
     return {
       session_id: "static",
@@ -1186,8 +1222,8 @@ async function init() {
       staticBundle = await res.json();
       providerPill.textContent = "Static preview";
       turnsPill.classList.add("hidden");
-      inputEl.placeholder =
-        "Static preview: tap any card, or ask who Jack is / how to reach Russell...";
+      inputEl.placeholder = "Ask about Mario Ops, CS336, or how to reach Russell...";
+      prefillHint.append(" Or use your own words, and Jack will fetch his closest card.");
       renderHome(staticBundle.projects || []);
     } else {
       const res = await fetch("/api/projects");

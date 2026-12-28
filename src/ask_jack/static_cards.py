@@ -18,6 +18,53 @@ GITHUB_PROFILE_URL = "https://github.com/xqzr2000"
 GITHUB_DISCUSSIONS_URL = "https://github.com/xqzr2000/ask-jack/issues/new"
 
 
+# Words that let web/match.js find a card when a visitor uses their own words.
+# Topic words name something specific on the card and can match by themselves.
+# Hint words are common, so they only help choose between cards that already match.
+PROJECT_WORDS: dict[str, list[str]] = {
+    "mario-ops": ["mario"],
+    "cs336": ["cs336", "llama"],
+}
+
+CARD_WORDS: dict[str, dict[str, list[str]]] = {
+    "Walk me through Mario Ops: what was the main finding?": {
+        "topics": ["astra", "goomba", "goombas"],
+        "hints": ["main", "find", "found", "finding", "findings", "result", "results", "learn", "learned"],
+    },
+    "Did the in-game notes actually help Astra reach the flag?": {
+        "topics": ["astra", "notes", "ablation", "harness"],
+        "hints": ["help", "helped", "reach", "flag", "game"],
+    },
+    "Why can the small Double DQN play live while GPT-6.3 Astra cannot?": {
+        "topics": ["astra", "dqn", "ddqn", "latency", "reinforcement"],
+        "hints": ["slow", "slower", "fast", "faster", "speed", "live", "play", "small", "seconds"],
+    },
+    "How did Mario Ops move from Colab notebooks to Docker and AWS?": {
+        "topics": ["aws", "ec2", "ecr", "docker", "container", "containers", "colab", "cloud"],
+        "hints": ["move", "moved", "notebook", "notebooks", "deploy", "deployed", "deployment"],
+    },
+    "Walk me through CS336: how did the 3 tracks scale from 22.7M to 1.38B?": {
+        "topics": ["tracks", "tinystories", "22.7m", "1.38b", "colab", "gpu", "gpus"],
+        "hints": ["scale", "scaled", "main", "train", "trained", "find", "found", "result", "results"],
+    },
+    "How did the 1.38B Track 3 model reach GPT-2 XL's CORE score for $156?": {
+        "topics": [
+            "track3", "1.38b", "1.4b", "$156", "modal", "h100", "h100s", "gpu", "gpus", "cloud",
+            "muon", "climbmix", "gpt2", "gpt2xl", "sft", "dpo", "huggingface",
+        ],
+        "hints": ["cost", "price", "budget", "cheap", "expensive", "money", "score", "core", "reach"],
+    },
+    "Why did learning-rate decay matter so much in the 124M FineWeb-Edu run?": {
+        "topics": ["learningrate", "decay", "fineweb", "124m", "124.7m"],
+        "hints": ["loss", "matter", "mattered", "run"],
+    },
+    "How did the 124M model compare to OpenAI's GPT-2 on HellaSwag and SST-5?": {
+        "topics": ["gpt2", "openai", "hellaswag", "sst5", "124m", "124.7m"],
+        "hints": ["compare", "compared", "comparison", "beat", "better", "benchmark", "benchmarks"],
+    },
+}
+
+
 def _rewrite_asset_url(url: str, *, relative: bool) -> str:
     if not relative:
         return url
@@ -370,6 +417,19 @@ def build_curated_static_cards(
     return cards
 
 
+def _add_match_words(cards: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Give each card its question and the words web/match.js looks for."""
+    for question, words in CARD_WORDS.items():
+        card = cards.get(normalize_question(question))
+        if card is None:
+            continue
+        card["question"] = question
+        card["project_words"] = PROJECT_WORDS[card["project_slug"]]
+        card["topic_words"] = words["topics"]
+        card["hint_words"] = words["hints"]
+    return cards
+
+
 def build_static_bundle_data(library: PortfolioLibrary) -> dict[str, Any]:
     """Assemble static-data.json consumed by web/app.js on GitHub Pages."""
     projects = []
@@ -390,7 +450,7 @@ def build_static_bundle_data(library: PortfolioLibrary) -> dict[str, Any]:
         "github_profile_url": GITHUB_PROFILE_URL,
         "github_discussions_url": GITHUB_DISCUSSIONS_URL,
         "projects": projects,
-        "cards": build_curated_static_cards(library, relative_urls=True),
+        "cards": _add_match_words(build_curated_static_cards(library, relative_urls=True)),
         "identity_card": build_identity_card(IDENTITY_REPLY, library).to_dict(),
         "contact_card": build_static_contact_card(library).to_dict(),
         "off_topic_card": build_off_topic_card(OFF_TOPIC_HEADLINE, library).to_dict(),

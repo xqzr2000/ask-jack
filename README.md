@@ -51,6 +51,11 @@ info/
     └── assets/      # lightweight PNG/SVG visuals listed in brief.md frontmatter
 ```
 
+On the static site, a visitor's own words are matched to the closest card by plain word matching
+in the browser ([`web/match.js`](web/match.js)), with no AI model. Each card needs an entry in
+`CARD_WORDS` in [`static_cards.py`](src/ask_jack/static_cards.py): topic words that can match by
+themselves, and common hint words that only help choose between cards.
+
 ## Repository layout
 
 ```text

@@ -55,9 +55,9 @@ def test_track3_card_shows_track3_visuals():
 def test_build_static_site_emits_self_contained_bundle(tmp_path: Path):
     out = tmp_path / "_site"
     stats = build_static_site(out)
-    assert stats["projects"] == 2
-    assert stats["cards"] == 8
-    assert stats["assets"] == 14  # 6 Mario Ops + 8 CS336
+    assert stats["projects"] == 3
+    assert stats["cards"] == 10
+    assert stats["assets"] == 18  # 4 BaseAgent + 6 Mario Ops + 8 CS336
 
     html = (out / "index.html").read_text(encoding="utf-8")
     assert 'data-ask-jack-mode="static"' in html

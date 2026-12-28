@@ -14,6 +14,7 @@ const HINT_WEIGHT = 1;
 const MAX_CHOICES = 3;
 
 const PHRASES = [
+  [/base[\s-]+agent\b/g, "baseagent"],
   [/gpt[\s-]*2[\s-]*xl\b/g, "gpt2xl"],
   [/gpt[\s-]*2\b/g, "gpt2"],
   [/sst[\s-]*5\b/g, "sst5"],

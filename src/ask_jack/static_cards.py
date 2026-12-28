@@ -22,11 +22,20 @@ GITHUB_DISCUSSIONS_URL = "https://github.com/xqzr2000/ask-jack/issues/new"
 # Topic words name something specific on the card and can match by themselves.
 # Hint words are common, so they only help choose between cards that already match.
 PROJECT_WORDS: dict[str, list[str]] = {
+    "baseagent": ["baseagent", "agent", "agents"],
     "mario-ops": ["mario"],
     "cs336": ["cs336", "llama"],
 }
 
 CARD_WORDS: dict[str, dict[str, list[str]]] = {
+    "Walk me through BaseAgent: did the agent really get better?": {
+        "topics": ["dabstep", "spider", "sql"],
+        "hints": ["better", "real", "really", "gain", "score", "benchmark", "benchmarks", "result", "results"],
+    },
+    "How do you improve an agent?": {
+        "topics": ["logs", "rerun", "consistent", "consistency", "reliable", "reliability"],
+        "hints": ["improve", "improved", "improving", "mistake", "mistakes", "fix", "fixed", "predict"],
+    },
     "Walk me through Mario Ops: what was the main finding?": {
         "topics": ["astra", "goomba", "goombas"],
         "hints": ["main", "find", "found", "finding", "findings", "result", "results", "learn", "learned"],
@@ -174,6 +183,75 @@ def build_curated_static_cards(
 ) -> dict[str, dict[str, Any]]:
     """Build verified Spotlight Cards keyed by normalized starter question."""
     cards: dict[str, dict[str, Any]] = {}
+
+    baseagent = library.get("baseagent")
+    if baseagent is not None:
+        baseagent_specs = [
+            (
+                "Walk me through BaseAgent: did the agent really get better?",
+                "We made an agent better, then tested whether the gain was real.",
+                [
+                    ("Test 1: DABStep", "51% to 79%"),
+                    ("Test 2: Spider", "78% to 89%"),
+                    ("90 unseen questions", "No clear gain"),
+                ],
+                [
+                    "**The gain:** on 450 public data analysis questions (DABStep), five versions took the agent from **51.1%** to **79.3%** correct, the mean of two runs.",
+                    "**The test:** on a second benchmark, writing SQL (Spider 2.0-Lite), it went from **78%** to **89%** on the 45 questions we worked with. On 90 questions we had held back, about databases it had never seen, the gain **did not show**: 59% before, 57% after.",
+                    "**The point:** this project is about how to improve an agent and check the result. It was never about beating the best agent on the market.",
+                ],
+                (
+                    "Honest caveats: a check of ours crashed on one held-back database. Rerunning only its 8 "
+                    "questions gives 62%, still inside the noise, so we report the crashed score first. "
+                    "\"No clear gain\" does not mean none, because two runs can't see a small one. The DABStep "
+                    "gain was measured on the same 450 questions every time, so it still needs a test on new ones."
+                ),
+                ["lesson.png", "spider_held_out.png"],
+                [
+                    "How do you improve an agent?",
+                    "Walk me through Mario Ops: what was the main finding?",
+                    "Walk me through CS336: how did the 3 tracks scale from 22.7M to 1.38B?",
+                ],
+            ),
+            (
+                "How do you improve an agent?",
+                "Read its mistakes, fix the cause, predict the result, then run it twice.",
+                [
+                    ("One written skill", "+24.7 points"),
+                    ("Answers that flip", "42 to 16"),
+                    ("Right both times", "323 to 349"),
+                ],
+                [
+                    "**Read its mistakes:** the two biggest causes of wrong answers were about matching rules. One written skill for that took the agent from **51.1%** to **75.8%**, most of the whole gain.",
+                    "**Run it twice:** with nothing changed, **42 of 450** answers still flipped between right and wrong. After seeing that, we stopped trusting a small gain from a single run.",
+                    "**Fix the tool, not only the instructions:** safer tools and checks cut the flips to **16**. The last version didn't solve more questions. It solved the same ones more reliably.",
+                ],
+                (
+                    "We wrote down a prediction before the last version ran, and 18 of its 24 rows held. "
+                    "Honest caveats: we measured the flips late, so the first three rounds were read from single "
+                    "runs. The last version also mixed skill edits with tool changes, so we can't say which one "
+                    "helped most."
+                ),
+                ["dabstep_two_runs.png", "dabstep_versions.png"],
+                [
+                    "Walk me through BaseAgent: did the agent really get better?",
+                    "Did the in-game notes actually help Astra reach the flag?",
+                    "Why did learning-rate decay matter so much in the 124M FineWeb-Edu run?",
+                ],
+            ),
+        ]
+        for q, headline, metrics, bullets, details, files, follow_ups in baseagent_specs:
+            card = _make_project_card(
+                baseagent,
+                headline=headline,
+                metrics=metrics,
+                bullets=bullets,
+                details=details,
+                asset_files=files,
+                follow_ups=follow_ups,
+                relative_urls=relative_urls,
+            )
+            cards[normalize_question(q)] = card.to_dict()
 
     mario = library.get("mario-ops")
     if mario is not None:
